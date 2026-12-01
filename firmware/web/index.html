@@ -125,6 +125,12 @@
 <script>
 // Statistiche anonime solo sul sito pubblico (GoatCounter, senza cookie): le prove in locale non si contano.
 window.AURI_LOCAL = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1\]?$)/.test(location.hostname);
+// I nostri dispositivi: aprire una volta ?noi=1 esclude per sempre quel browser dalle statistiche (?noi=0 lo riattiva).
+(() => { try {
+  const q = new URLSearchParams(location.search).get('noi');
+  if (q === '1') localStorage.setItem('auri_noi', '1'); else if (q === '0') localStorage.removeItem('auri_noi');
+  if (localStorage.getItem('auri_noi') === '1') window.AURI_LOCAL = true;
+} catch (e) {} })();
 window.auriTrack = name => { try { if (!window.AURI_LOCAL && window.goatcounter && window.goatcounter.count) window.goatcounter.count({ path: 'evento/' + name, title: name, event: true }); } catch (e) {} };
 if (!window.AURI_LOCAL) {
   const gc = document.createElement('script');
@@ -137,6 +143,58 @@ if (!window.AURI_LOCAL) {
     sent = true; const s = (Date.now() - t0) / 1000;
     window.auriTrack('durata/' + (s < 30 ? 'meno-30s' : s < 120 ? '30s-2m' : s < 300 ? '2-5m' : 'oltre-5m'));
   });
+  // Dati extra, tutti anonimi e senza cookie. Si inviano quando count.js e' pronto.
+  const extra = () => {
+    if (!window.goatcounter || !window.goatcounter.count) return setTimeout(extra, 500);
+    const T = window.auriTrack, ua = navigator.userAgent;
+    // da quale app arriva: il browser interno di TikTok/Instagram/Facebook si riconosce anche senza referrer
+    const app = /musical_ly|BytedanceWebview|TikTok/i.test(ua) ? 'tiktok' : /Instagram/i.test(ua) ? 'instagram'
+      : /FBAN|FBAV|FB_IAB/i.test(ua) ? 'facebook' : /WhatsApp/i.test(ua) ? 'whatsapp' : /Telegram/i.test(ua) ? 'telegram' : 'browser';
+    T('arrivo/app/' + app);
+    const ref = new URLSearchParams(location.search).get('ref') || new URLSearchParams(location.search).get('utm_source');
+    if (ref) T('arrivo/link/' + ref.replace(/[^\w-]/g, '').slice(0, 20));
+    if (location.hash) T('arrivo/sezione/' + location.hash.slice(1).replace(/[^\w-]/g, '').slice(0, 20));
+    // nuovo o di ritorno, e dopo quanti giorni torna
+    try {
+      const n = +(localStorage.getItem('auri_visite') || 0) + 1, last = +(localStorage.getItem('auri_ultima') || 0);
+      localStorage.setItem('auri_visite', n); localStorage.setItem('auri_ultima', Date.now());
+      if (n === 1) T('visitatore/nuovo');
+      else {
+        const g = (Date.now() - last) / 864e5;
+        T('visitatore/ritorno');
+        T('visitatore/visita_' + (n < 5 ? n : n < 10 ? '5-9' : '10+'));
+        T('visitatore/tornato_dopo_' + (g < 1 ? 'meno_1g' : g < 7 ? '1-6g' : g < 30 ? '7-29g' : '30g+'));
+      }
+    } catch (e) {}
+    // dispositivo: orientamento, schermo, lingua, ora locale
+    T('dispositivo/' + (innerWidth > innerHeight ? 'orizzontale' : 'verticale'));
+    T('dispositivo/memoria_' + (navigator.deviceMemory ? (navigator.deviceMemory < 4 ? 'bassa' : navigator.deviceMemory < 8 ? 'media' : 'alta') : 'ignota'));
+    T('dispositivo/webgpu_' + ('gpu' in navigator ? 'si' : 'no'));
+    T('lingua/' + (navigator.language || '?').slice(0, 2));
+    const h = new Date().getHours();
+    T('ora/' + (h < 6 ? 'notte' : h < 12 ? 'mattina' : h < 15 ? 'pranzo' : h < 19 ? 'pomeriggio' : h < 22 ? 'sera' : 'tarda_sera'));
+    T('giorno/' + ['dom', 'lun', 'mar', 'mer', 'gio', 'ven', 'sab'][new Date().getDay()]);
+  };
+  extra();
+  // Permanenza reale: segnali mentre la pagina e' visibile (su telefono la chiusura spesso non arriva)
+  let vis = 0, fatti = new Set(), tocchi = 0, primo = 0;
+  setInterval(() => {
+    if (document.visibilityState !== 'visible') return;
+    vis += 5;
+    for (const [s, n] of [[10, '10s'], [30, '30s'], [60, '1m'], [120, '2m'], [300, '5m'], [600, '10m']])
+      if (vis >= s && !fatti.has(n)) { fatti.add(n); window.auriTrack('resta/' + n); }
+  }, 5000);
+  // Interazione: ha toccato qualcosa? quanto ci ha messo? quanto e' attivo?
+  const tocca = () => {
+    tocchi++;
+    if (!primo) { primo = 1; const s = (Date.now() - t0) / 1000; window.auriTrack('interazione/primo_tocco_' + (s < 5 ? 'meno_5s' : s < 15 ? '5-15s' : s < 60 ? '15-60s' : 'oltre_1m')); }
+    for (const n of [10, 50, 200]) if (tocchi === n) window.auriTrack('interazione/tocchi_' + n);
+  };
+  addEventListener('pointerdown', tocca, { passive: true });
+  addEventListener('keydown', tocca);
+  // Errori JavaScript: per sapere se su qualche telefono il simulatore si rompe
+  let errori = 0;
+  addEventListener('error', e => { if (errori++ < 3) window.auriTrack('errore/js/' + String(e.message || 'x').replace(/[^\w ]/g, '').trim().replace(/ +/g, '_').slice(0, 40)); });
 }
 </script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>

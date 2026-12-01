@@ -131,6 +131,7 @@ class Classifica(App):
             q += '&nome=%s&punti=%d&firma=%s' % (quote(name), self.score,
                                                 sign(self.game, name, self.score, self.sys.config.get('scores_key', '')))
         self.req = Richiesta(self.sys.hal, 'GET', self.url + ('&' if '?' in self.url else '?') + q)
+        self.sys.track('classifica/%s/%s' % ('invio' if '&punti=' in q else 'guarda', self.game))
 
     def _end(self):
         r, self.req = self.req, None
@@ -139,6 +140,10 @@ class Classifica(App):
             self.rows = [[int(e[1]), str(e[0])[:10]] for e in top[:10]]
             self.world = True
         self.msg = t('g_net_err') if r.errore else ''
+        if r.errore:
+            self.sys.track('classifica/errore_rete')
+        elif top and self.score > 0 and any(str(e[0])[:10] == (player_name(self.sys) or '')[:10] and int(e[1]) == self.score for e in top[:10]):
+            self.sys.track('classifica/%s/entrato_top10' % self.game)
 
     def tick(self, now):
         if self.todo == 'name':

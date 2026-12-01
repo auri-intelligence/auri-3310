@@ -48,3 +48,8 @@ tools/classifica/chiave_registro.txt
 
 # compilatore .mpy (venv e cache, si ricrea)
 tools/mpy/
+
+# screenshot di AliExpress (materiale di terzi, carrello personale)
+tools/video/social_acquisti/screen/
+# impostazioni locali di Claude Code
+.claude/

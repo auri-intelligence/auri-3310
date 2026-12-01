@@ -1,5 +1,5 @@
 // AurI-3310 world leaderboard: one row per player and game, best score only.
-const GIOCHI = ['volo', 'corsie', 'incastro', 'rompimuro', 'trefila', 'salisali', 'catapulta'];
+const GIOCHI = ['snake', 'volo', 'corsie', 'incastro', 'rompimuro', 'trefila', 'salisali', 'catapulta'];
 const MAX_PUNTI = 99999;
 const BAD = ['cazz', 'mink', 'minchi', 'stronz', 'merd', 'puttan', 'troi', 'figa', 'fica', 'vaffa', 'fanculo',
   'coglion', 'culo', 'froci', 'negr', 'porcodi', 'diocan', 'madon', 'bastard', 'zocol', 'pompin', 'fuck', 'fuk',

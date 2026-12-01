@@ -251,6 +251,41 @@ def test_online():
     shot(hal, '6_mondo.png')
 
 
+def test_snake_online():
+    from apps.snake import Snake
+    # senza servizio: a fine partita niente classifica automatica, ma col tasto 8 si apre quella locale
+    hal, s = mk()
+    g = Snake(s)
+    s.push(g)
+    key(hal, s, '5')
+    g.score = 7
+    g.body = [(5, 6), (6, 6), (6, 7), (5, 7), (4, 7), (4, 6)]
+    g.dir = g.next_dir = (1, 0)
+    g.last = 0
+    run(hal, s, 1500)
+    assert g.state == 'over' and s.top is g, (g.state, type(s.top).__name__)
+    assert hal.mem['snake']['best'] == 7
+    key(hal, s, '8')
+    assert type(s.top).__name__ == 'Classifica' and s.top.game == 'snake'
+    key(hal, s, keys.C)
+    # con il servizio: si apre da sola e manda gioco=snake firmato
+    hal, s = mk({'bridge_url': '', 'scores_url': 'https://example.invalid/score', 'scores_key': 'k'})
+    hal.mem['g_nome'] = {'nome': 'LUIGI'}
+    g = Snake(s)
+    s.push(g)
+    key(hal, s, '5')
+    g.score = 12
+    g.body = [(5, 6), (6, 6), (6, 7), (5, 7), (4, 7), (4, 6)]
+    g.dir = g.next_dir = (1, 0)
+    g.last = 0
+    run(hal, s, 1500)
+    run(hal, s, 200)
+    assert type(s.top).__name__ == 'Classifica' and s.top.world, (type(s.top).__name__, getattr(s.top, 'msg', ''))
+    m, u, b = hal.sent[0]
+    assert u == 'https://example.invalid/score?gioco=snake&nome=LUIGI&punti=12&firma=' + cl.sign('snake', 'LUIGI', 12, 'k'), u
+    shot(hal, '7_snake_mondo.png')
+
+
 def sheet():
     from PIL import Image
     fs = sorted(f for f in os.listdir(OUT) if f.endswith('.png') and f != 'foglio.png')
@@ -327,6 +362,8 @@ if __name__ == '__main__':
     print('menu + snake ok')
     test_online()
     print('classifica online (finta) + filtro ok')
+    test_snake_online()
+    print('snake in classifica mondiale (finta) ok')
     test_eroe()
     print('3310 eroe in Tetri, Break, Crush + icone ok')
     for mod, cls in GAMES:

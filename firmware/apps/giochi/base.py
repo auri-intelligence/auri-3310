@@ -119,6 +119,10 @@ class Game(App):
         self.sys.vibrate(300)
         self.sys.play('c6:16 g5:16 e5:16 c5:4', 200)
         self.sys.track('giochi/%s' % self.key)
+        sc = self.score
+        self.sys.track('giochi/%s/punti_%s' % (self.key, '0' if sc == 0 else '1-9' if sc < 10 else '10-49' if sc < 50 else '50-99' if sc < 100 else '100-299' if sc < 300 else '300+'))
+        if sc > self.best and self.best > 0:
+            self.sys.track('giochi/%s/nuovo_record' % self.key)
         if self.score > self.best:
             self.best = self.score
             self.newbest = True

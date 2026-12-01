@@ -49,6 +49,9 @@ class Snake(App):
             if k == keys.NAVI and self.state == 'over':
                 self.reset()
                 self.state = 'play'
+            elif k in (keys.DOWN, '8') and self.state == 'over':
+                from apps.giochi.classifica import Classifica
+                self.sys.push(Classifica(self.sys, 'snake', self.score))
             elif k == keys.C:
                 self.sys.pop()
             return
@@ -66,6 +69,10 @@ class Snake(App):
             if now - self.t0 > 1100:
                 self.state = 'over'
                 self.t0 = now
+                # come gli altri giochi: a fine partita si manda il punteggio alla classifica mondiale
+                if self.score > 0 and self.sys.config.get('scores_url'):
+                    from apps.giochi.classifica import Classifica
+                    self.sys.push(Classifica(self.sys, 'snake', self.score))
             return True
         if self.state == 'over':
             return self.shown < self.score or now - self.t0 < 3000
