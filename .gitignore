@@ -54,3 +54,6 @@ tools/video/social_acquisti/screen/
 tools/video/social_fasi/screen/
 # impostazioni locali di Claude Code
 .claude/
+
+# video e social: solo in locale, mai sul main
+tools/video/
