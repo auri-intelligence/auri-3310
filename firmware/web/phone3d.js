@@ -931,6 +931,8 @@ export function createPhone3D(container, { press, release, lcdCanvas = null, noM
     },
     reassemble,
     setVisible(name, on) { const g = layers.find(l => l.userData.name === name); if (g) { g.visible = on; invalidate(); } },
+    // copia di un pezzo (stesse geometrie, materiali e texture, LCD vivo compreso) da mettere in un'altra scena
+    parte(name) { const g = layers.find(l => l.userData.name === name); if (!g) return null; const c = g.clone(true); c.position.set(0, 0, 0); c.visible = true; return c; },
     invalidate,
     get loading() { return pending > 0; },
     ready,

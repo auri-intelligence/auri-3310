@@ -1,5 +1,5 @@
-# Bench wiring (fase F1): i pezzi esatti dell'ordine AliExpress del 01/12/2026.
-# ESP32-S3-DevKitC-1 N16R8 + modulo Nokia 5110 + tastiera a membrana 4x4 + INMP441 + MAX98357A.
+# Bench wiring (fase F1): ESP32-S3-DevKitC-1 N16R8 + INMP441 + MAX98357A comprati, piu' i pezzi ORIGINALI
+# del 3310 smontato: display (stesso controller PCD8544 del modulo 5110), tastiera, motorino e cicalino.
 # Lo schema completo, filo per filo, e' nel banco 3D (firmware/web/banco3d.html).
 # Will change when the real AurI-3310 board exists.
 LCD_SCLK = 12
@@ -9,12 +9,13 @@ LCD_SCE = 10
 LCD_RES = 8
 LCD_VOP = 0x38
 
-BACKLIGHT = 7        # -> 1 kohm -> base 2N2222A; il transistor chiude a massa il pin BL del 5110 (alto = acceso)
-VIBRA = 6            # -> 1 kohm -> base 2N2222A; motorino + diodo 1N5819 in antiparallelo
+BACKLIGHT = 7        # -> 1 kohm -> base 2N2222A; il transistor chiude a massa il pin BL / i LED (alto = acceso)
+VIBRA = 6            # -> 1 kohm -> base 2N2222A; motorino + diodo 1N5817 in antiparallelo
 
 KEY_ROWS = (15, 16, 17, 18)
 KEY_COLS = (4, 5, 13, 14)
-# Tastiera a membrana 4x4 (connettore a 8 fili: R1-R4, C1-C4). Quarta colonna: A = su, B = giu', C = C, D = Navi.
+# Tastiera ORIGINALE del 3310: 16 tasti su 4 righe x 4 colonne, 8 fili saldati sulle piste della scheda vecchia.
+# L'ordine reale di righe e colonne si trova col multimetro: qui sotto va scritto quello misurato.
 KEYMAP = (
     ('1', '2', '3', 'up'),
     ('4', '5', '6', 'down'),
@@ -35,7 +36,7 @@ BAT_DIVIDER = 2.0
 BAT_EMPTY_MV = 3300
 BAT_FULL_MV = 4150
 CHG_DET = 21         # charger status (e.g. TP4056 CHRG), low while charging
-SPEAKER = 47         # cicalino magnetico 12 mm (42 ohm) via 2N2222A + 1N5819: bip di riserva
+SPEAKER = 47         # cicalino ORIGINALE del 3310 via 2N2222A + 1N5817: bip di riserva
 
 # Audio I2S: MAX98357A (altoparlante 8 ohm 20 mm) e microfono INMP441 sullo STESSO bus.
 # BCLK e WS vanno a entrambi; l'ESP32 suona o ascolta, mai insieme (push-to-talk), e riconfigura l'I2S.

@@ -8,7 +8,7 @@
 //  - Breadboard 830 punti: 165,1 x 54,6 x 8,5 mm, 63 colonne x 10 file + 4 barre da 50 fori (valori tipici del formato)
 //  - PCD8544 (controller 84x48): https://www.sparkfun.com/datasheets/LCD/Monochrome/Nokia5110.pdf ; breakout ~43,6 x 43,1 mm
 //  - INMP441: https://invensense.tdk.com/products/digital/inmp441/ ; MAX98357A: https://www.analog.com/en/products/max98357a.html
-//  - 1N5819 (Schottky, DO-41): https://www.vishay.com/docs/88525/1n5817.pdf
+//  - 1N5817 (Schottky, DO-41): https://www.vishay.com/docs/88525/1n5817.pdf
 //  - NPN 2N2222A (TO-92): https://www.onsemi.com/pdf/datasheet/p2n2222a-d.pdf
 // Pin dei collegamenti: firmware/hal/board.py (LCD 8-12, BL 7, VIBRA 6, righe 15-18, colonne 4/5/13/14,
 // I2C 1/2, POWER 0, BAT_ADC 3, CHG 21, SPEAKER 47, SD 38/39/40/41, I2S BCLK 42 / WS 46 / DOUT 45 / DIN 48).
@@ -90,14 +90,14 @@ const groups = {};      // id -> THREE.Group
 const INFO = {
   devkit: ['ESP32-S3-DevKitC-1 N16R8 (pin già saldati)', '~63 x 25,4 mm, header 2x22 passo 2,54 mm (file a 22,86 mm)', 'logica 3,3 V; alimentazione USB 5 V', 'https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html', 'Flash 16 MB, PSRAM ottale 8 MB (GPIO 33-37 occupati). Due USB: usare quella marcata USB (nativa) per il REPL e per caricare il firmware. Ne arrivano 2: una di scorta.'],
   bb: ['Breadboard 830 punti (x2)', '165,1 x 54,6 x 8,5 mm, 63 colonne, file a-j, 4 barre', '-', 'https://it.wikipedia.org/wiki/Breadboard', 'Il DevKit e largo: una breadboard per fila di pin. La barra interna di ciascuna e staccata, le due tavole sono a ~18 mm.'],
-  lcd: ["Modulo display Nokia 5110 (PCD8544, 84x48)", "scheda ~43,6 x 43,1 mm, strip 8 pin: RST CE DC DIN CLK VCC BL GND", "2,7-3,3 V (VCC a 3,3 V, mai 5 V)", "https://www.sparkfun.com/datasheets/LCD/Monochrome/Nokia5110.pdf", "Sul banco il modulo 5110 comprato (ne arrivano 2): stesso chip del display originale, che resta nel telefono finito. Retroilluminazione: il pin BL passa da un 2N2222A (GPIO 7 alto = luce accesa), così il GPIO non deve reggere la corrente dei LED."],
+  lcd: ["RIUSO · Display ORIGINALE del 3310 (PCD8544, 84x48)", "display ~38 x 34 mm con i contatti a molla; 8 fili da 30 AWG saldati sui contatti fino a una basetta con strip 8 pin: RST CE DC DIN CLK VCC BL GND", "2,7-3,3 V (VCC a 3,3 V, mai 5 V)", "https://www.sparkfun.com/datasheets/LCD/Monochrome/Nokia5110.pdf", "Si usa il display del tuo 3310 smontato: dentro c'e' lo stesso controller del modulo 5110, quindi il firmware lo pilota senza cambiare nulla. Il nome dei contatti va verificato col multimetro prima di saldare (VDD e GND per primi). Il display originale non ha LED: la luce del 3310 sta sulla scheda vecchia; sul banco il pin BL (2N2222A, GPIO 7) puo' accendere quei LED o due LED bianchi."],
   sd: ['Modulo microSD SPI (3,3 V)', '~24 x 32 mm (approssimato), 6 pin', '3,3 V', 'https://www.sdcard.org/downloads/pls/', 'Bus SPI3 separato dal display. I moduli con regolatore AMS1117 vogliono 5 V su VCC: qui si usa un modulo da 3,3 V.'],
-  keypad: ["Tastiera a membrana 4x4 (16 tasti, coda a 8 fili)", "~69 x 76 mm, spessore ~1 mm, connettore femmina 8 poli passo 2,54 mm", "passiva (pull-up interni dell’ESP32)", "https://it.wikipedia.org/wiki/Tastiera_a_matrice", "Si infilano 8 jumper M-M nel connettore: pin 1-4 righe, 5-8 colonne (KEYMAP in board.py). Tasti come il 3310: A = su, B = giù, C = C, D = Navi. La tastiera originale torna nel telefono finito."],
+  keypad: ["RIUSO · Tastiera ORIGINALE del 3310 (scheda vecchia + lamina a cupole)", "parte bassa della scheda del 3310 con le piste dei 16 tasti (Navi, C, su, giù, 1-9, *, 0, #); 8 fili da 30 AWG fino a una strip 8 pin", "passiva (pull-up interni dell’ESP32)", "https://it.wikipedia.org/wiki/Tastiera_a_matrice", "Si usa la tastiera del tuo 3310: lamina a cupole e gomma sopra la scheda vecchia, che fa da tastiera. I 16 tasti stanno su una matrice: col multimetro (prova continuita' premendo un tasto) si trovano le 4 righe e le 4 colonne, si salda un filo per linea e si scrive l'ordine in KEYMAP di board.py. Il tasto Power e' a parte (GPIO 0)."],
   mic: ['Microfono I2S INMP441 (breakout, x3)', 'scheda tonda ~14 mm (approssimato), capsula 4,72 x 3,76 x 1 mm', '1,8-3,3 V, 1,4 mA', 'https://invensense.tdk.com/products/digital/inmp441/', 'SCK = GPIO 42 e WS = GPIO 46 (in comune con l’amplificatore), SD = GPIO 48, L/R a massa (canale sinistro). L’ESP32 ascolta solo mentre tieni premuto per parlare.'],
-  amp: ['Amplificatore I2S MAX98357A (x2) + altoparlante 8 ohm 20 mm', 'breakout ~17,8 x 19,3 mm (approssimato); altoparlante 20 mm', '2,5-5,5 V (qui 3,3 V; a 5 V suona più forte)', 'https://www.analog.com/en/products/max98357a.html', 'BCLK = GPIO 42, LRC = GPIO 46, DIN = GPIO 45. GAIN e SD scollegati (9 dB, canali sommati). Fa i bip (BIP = amp in board.py) e la voce di AurI. Senza clock si spegne da solo.'],
-  vibra: ['Vibrazione: motorino ORIGINALE del 3310 + 2N2222A + 1N5819', 'motorino 10 x 2,7 mm; 2N2222A TO-92 4,6 x 3,6 mm; R 1 kohm; 1N5819 DO-41', '3 V, ~70 mA (troppi per un GPIO: serve il transistor)', 'https://www.onsemi.com/pdf/datasheet/p2n2222a-d.pdf', 'GPIO 6 -> 1 kohm -> base. Emettitore a GND, collettore al meno del motore, diodo 1N5819 in antiparallelo (fascia grigia verso il +).'],
-  piezo: ['Cicalino magnetico 12 mm (42 ohm) + 2N2222A + 1N5819', 'cicalino 12 x 9,5 mm; R 1 kohm; 2N2222A TO-92; 1N5819 DO-41', '3,3 V, ~75 mA (troppi per un GPIO: serve il transistor)', 'https://www.onsemi.com/pdf/datasheet/p2n2222a-d.pdf', 'Di riserva: suona i bip solo con BIP = cicalino (o entrambi) in board.py. GPIO 47 -> 1 kohm -> base; il cicalino è una bobina, quindi diodo in antiparallelo come per il motorino.'],
-  bl: ['Retroilluminazione: 2N2222A + R 1 kohm', 'TO-92 4,6 x 3,6 mm; R 1/4 W', 'pochi mA di base, fino a ~80 mA sui LED del 5110', 'https://www.onsemi.com/pdf/datasheet/p2n2222a-d.pdf', 'GPIO 7 (PWM) -> 1 kohm -> base. Emettitore a massa, collettore al pin BL del display: il transistor chiude i LED a massa. Se il tuo modulo accende i LED col pin BL a 3,3 V invece che a massa, il transistor va spostato sul lato alto (si vede subito: luce sempre spenta).'],
+  amp: ['Amplificatore I2S MAX98357A (x4) + mini altoparlante 8 ohm 30 mm', 'breakout ~17,8 x 19,3 mm (approssimato); altoparlante 30 mm 0,5 W', '2,5-5,5 V (qui 3,3 V; a 5 V suona più forte)', 'https://www.analog.com/en/products/max98357a.html', 'BCLK = GPIO 42, LRC = GPIO 46, DIN = GPIO 45. GAIN e SD scollegati (9 dB, canali sommati). Fa i bip (BIP = amp in board.py) e la voce di AurI. Senza clock si spegne da solo.'],
+  vibra: ['RIUSO · Vibrazione: motorino ORIGINALE del 3310 + 2N2222A + 1N5817', 'motorino 10 x 2,7 mm; 2N2222A TO-92 4,6 x 3,6 mm; R 1 kohm; 1N5817 DO-41', '3 V, ~70 mA (troppi per un GPIO: serve il transistor)', 'https://www.onsemi.com/pdf/datasheet/p2n2222a-d.pdf', 'GPIO 6 -> 1 kohm -> base. Emettitore a GND, collettore al meno del motore, diodo Schottky 1N5817 in antiparallelo (fascia grigia verso il +).'],
+  piezo: ['RIUSO · Cicalino ORIGINALE del 3310 + 2N2222A + 1N5817', 'cicalino ~13 mm del 3310 con 2 fili saldati; R 1 kohm; 2N2222A TO-92; 1N5817 DO-41', '3,3 V (troppa corrente per un GPIO: serve il transistor)', 'https://www.onsemi.com/pdf/datasheet/p2n2222a-d.pdf', 'Il cicalino della suoneria del tuo 3310. Di riserva per i bip (BIP = cicalino o entrambi in board.py): la voce di AurI esce dall’altoparlante dell’amplificatore. GPIO 47 -> 1 kohm -> base; e’ una bobina, quindi diodo in antiparallelo come per il motorino.'],
+  bl: ['Retroilluminazione: 2N2222A + R 1 kohm', 'TO-92 4,6 x 3,6 mm; R 1/4 W', 'pochi mA di base, fino a ~80 mA sui LED (quelli della scheda vecchia del 3310 o 2 LED bianchi)', 'https://www.onsemi.com/pdf/datasheet/p2n2222a-d.pdf', 'GPIO 7 (PWM) -> 1 kohm -> base. Emettitore a massa, collettore al pin BL del display: il transistor chiude i LED a massa. Se il tuo modulo accende i LED col pin BL a 3,3 V invece che a massa, il transistor va spostato sul lato alto (si vede subito: luce sempre spenta).'],
   extra: ['Pezzi delle fasi dopo (sul tavolo, non collegati)', 'TP4056 USB-C con protezione ~26 x 17 mm; OV2640 + adattatore FPC 24 pin; TCA8418', '-', 'https://www.ti.com/lit/ds/symlink/tca8418.pdf', 'TP4056: serve quando arriva la batteria (fase 2). TCA8418: sposta la tastiera sull’I2C e libera 8 GPIO, così entra la fotocamera OV2640 (firmware con driver camera e pin CAM_PINS ancora da fare).'],
   power: ['Tasto Power (6x6 mm)', '6 x 6 x 5 mm', '-', 'https://en.wikipedia.org/wiki/Push-button', 'In parallelo al BOOT del DevKit su GPIO 0: chiude a GND, sveglia dal deep sleep.'],
   alim: ["Ingresso alimentazione: USB-C oppure caricatore originale 3310", "breakout USB-C ~18 x 12 mm; presa jack DC ~14 x 9 mm; step-down/buck-boost ~22 x 17 mm (valori tipici)", "USB-C: 5 V sul pin 5V del DevKit (il suo regolatore fa i 3,3 V). Caricatore originale: dopo diodo, fusibile e regolatore, mai diretto", "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html", "Niente batteria sul banco. USB-C: basta anche il cavo infilato nel DevKit (zero fili). Caricatore originale 3310: e un alimentatore non stabilizzato, a vuoto da molto piu dei 3,7 V scritti sopra: misuralo col multimetro, poi diodo Schottky + fusibile 500 mA + modulo buck-boost regolato a 5 V verso il pin 5V. Sotto carico (Wi-Fi) puo non bastare: per il banco e meglio la USB-C."],
@@ -215,16 +215,21 @@ function modulo(id, o) {
 }
 
 const lcdPin = modulo('lcd', {
-  x: -78, z: 100, w: 43.6, d: 43.1, color: 0x8a1f1f, css: '#9a2424', pz: -43.1 / 2 + 2.2,
+  x: -78, z: 100, w: 43.6, d: 43.1, color: 0x2f6b3a, css: '#2f6b3a', pz: -43.1 / 2 + 2.2,
   pins: ['RST', 'CE', 'DC', 'DIN', 'CLK', 'VCC', 'BL', 'GND'],
   draw: (c, w, d) => {
-    c.fillStyle = '#c8ccc0'; c.fillRect(2, 7, w - 4, d - 11);
-    c.fillStyle = '#9fb59a'; c.fillRect(7, 12, w - 14, d - 22);
-    txt(c, 'AurI-3310', w / 2, d / 2 + 1, 4.2, '#1d2a1b'); txt(c, 'Nokia 5110', w / 2, d / 2 + 7, 2, '#3a4a38', 0, 'center', false);
+    c.fillStyle = '#c9a33a'; for (let x = 4; x < w - 2; x += 2.54) for (let z = 8; z < d - 2; z += 2.54) { c.beginPath(); c.arc(x, z, 0.45, 0, 7); c.fill(); }
+    txt(c, 'basetta + 8 fili 30 AWG', w / 2, d - 2.5, 1.8, '#fff', 0, 'center', false);
   },
 });
-// metallo e vetro sopra il display
-{ const s = groups.lcd.children[0]; bx(40, 3.2, 32, 0xb8bcc2, 0, 2.6, 1.5, s); texPlane(34, 22, 16, (c, w, d) => { c.fillStyle = '#9fb59a'; c.fillRect(0, 0, w, d); txt(c, 'AurI-3310', w / 2, d / 2 - 2, 4.4, '#1d2a1b'); txt(c, 'modulo 5110', w / 2, d / 2 + 4, 2.2, '#2d3a2b', 0, 'center', false); }, 0, 5.82, 1.5, s); }
+// display ORIGINALE del 3310 sulla basetta: telaio bianco, vetro, contatti a molla e 8 fili sottili saldati
+{ const s = groups.lcd.children[0], n0 = s.children.length;
+  // segnaposto finche' non arriva il display vero copiato dal modello del telefono smontato (montaOriginali)
+  bx(38, 2.4, 34, 0xe9e6dc, 0, 2.6, 2.5, s);
+  texPlane(33, 24, 16, (c, w, d) => { c.fillStyle = '#a7b99a'; c.fillRect(0, 0, w, d); txt(c, 'AurI-3310', w / 2, d / 2 - 2, 4.4, '#1d2a1b'); txt(c, 'display ORIGINALE 3310', w / 2, d / 2 + 4, 2, '#2d3a2b', 0, 'center', false); }, 0, 5.02, 1.5, s);
+  s.children.slice(n0).forEach(m => { m.userData.segnaposto = true; });
+  for (let i = 0; i < 8; i++) { const x = (i - 3.5) * 2.4; bx(1.2, 0.8, 2, 0xd4b24a, x, 2.6, 18.6, s); leg(V(x, 3.4, 19.4), V((i - 3.5) * P, 3, -43.1 / 2 + 3.6), s, [0xcc3333, 0x333333, 0xe0e0e0, 0x3366cc, 0xe8c341, 0x33aa55, 0xff8a1e, 0x8844cc][i]); }
+}
 
 const sdPin = modulo('sd', {
   x: -40, z: -95, rot: Math.PI, w: 24, d: 32, color: 0x123a7a, css: '#123a7a', pz: -32 / 2 + 2.2,
@@ -246,29 +251,31 @@ const ampPin = modulo('amp', {
   draw: (c, w, d) => { txt(c, 'MAX98357A', w / 2, d / 2, 1.6, '#ddd'); txt(c, '+   −', w / 2, d - 2, 1.6, '#ddd'); },
 });
 { const s = groups.amp.children[0]; bx(3, 0.9, 3, 0x111, 0, 2.6, 0, s); bx(7.6, 6, 5, 0x2a7ad4, 0, 2.6, 19.3 / 2 - 3, s); }
-// altoparlante 8 ohm 20 mm
+// mini altoparlante 8 ohm 30 mm
 { const g = groups.amp; cyl(10, 4, 0x2b2b2b, 78, TABLE, -135, g, 40); cyl(7, 4.3, 0x111, 78, TABLE, -135, g, 40); }
 const spkA = V(78 - 5, TABLE + 4, -135 + 10), spkB = V(78 + 5, TABLE + 4, -135 + 10);
 const ampOut = s => groups.amp.children[0].localToWorld(V(s * 1.8, 2.6 + 6, 19.3 / 2 - 3));
 
-// tastiera 4x4: membrana + coda + connettore con strip maschio
+// tastiera ORIGINALE del 3310 (scheda vecchia) + 8 fili + strip maschio
 const keyPin = (() => {
   const g = grp('keypad'), cx = 0, cz = 182;
-  // tastiera a membrana 4x4 comprata: 16 tasti, la quarta colonna fa da frecce/C/Navi
-  bx(69, 1, 76, 0xf2f2f2, cx, TABLE, cz, g);
-  texPlane(69, 76, 10, (c, w, d) => {
-    c.fillStyle = '#f2f2f2'; c.fillRect(0, 0, w, d);
-    const L = [['1', '2', '3', 'A'], ['4', '5', '6', 'B'], ['7', '8', '9', 'C'], ['*', '0', '#', 'D']];
-    const F = { A: '▲', B: '▼', C: 'C', D: 'Navi' };
-    for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) {
-      const x = 9 + k * 17, z = 10 + r * 17, t = L[r][k];
-      c.fillStyle = k === 3 ? '#d23a3a' : '#2b5fb3'; c.fillRect(x - 6.5, z - 6.5, 13, 13);
-      txt(c, t, x, z - (k === 3 ? 1.5 : 0), 5, '#fff');
-      if (k === 3) txt(c, F[t], x, z + 3.6, 2.2, '#ffe');
+  // tastiera ORIGINALE del 3310: parte bassa della scheda vecchia con le piste dei tasti e la lamina a cupole
+  bx(46, 1, 76, 0x1f5a34, cx, TABLE, cz, g);
+  texPlane(46, 76, 10, (c, w, d) => {
+    c.fillStyle = '#1f5a34'; c.fillRect(0, 0, w, d);
+    const L = [['Navi', '', 'C'], ['▲', '', '▼'], ['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9'], ['*', '0', '#']];
+    for (let r = 0; r < L.length; r++) for (let k = 0; k < 3; k++) {
+      const t = L[r][k]; if (!t) continue;
+      const x = 8 + k * 15, z = 8 + r * 11.5;
+      c.strokeStyle = '#d9b44a'; c.lineWidth = 0.8; c.beginPath(); c.arc(x, z, 3.8, 0, 7); c.stroke();
+      c.fillStyle = '#d9b44a'; c.beginPath(); c.arc(x, z, 1.6, 0, 7); c.fill();
+      c.fillStyle = 'rgba(235,235,235,.55)'; c.beginPath(); c.arc(x, z, 4.6, 0, 7); c.fill();
+      txt(c, t, x, z + 0.2, t.length > 1 ? 2.2 : 3.2, '#10301c');
     }
-    txt(c, 'membrana 4x4 · A=su B=giù C=C D=Navi', w / 2, d - 3, 2.2, '#555', 0, 'center', false);
+    txt(c, 'tastiera ORIGINALE 3310 (scheda vecchia)', w / 2, d - 2.5, 1.9, '#fff', 0, 'center', false);
   }, cx, TABLE + 1.02, cz, g);
-  bx(20, 0.4, 86, 0x2a2a2a, cx, TABLE, cz - 64 / 2 - 43 + 0.5, g);   // coda a 8 fili della membrana
+  // 8 fili sottili saldati sulle piste (4 righe + 4 colonne) fino alla strip
+  for (let i = 0; i < 8; i++) leg(V(cx - 14 + i * 4, TABLE + 1.4, cz - 76 / 2 + 2), V(cx + (i - 3.5) * P, TABLE + 1.4, cz - 64 / 2 - 86 + 3), g, [0xcc3333, 0x333333, 0xe0e0e0, 0x3366cc, 0xe8c341, 0x33aa55, 0xff8a1e, 0x8844cc][i]);
   const pz = cz - 64 / 2 - 86 + 1;
   bx(8 * P, 2.6, 2.6, 0x111, cx, TABLE, pz, g);
   for (let i = 0; i < 8; i++) bx(0.64, 9, 0.64, 0xd4b24a, cx + (i - 3.5) * P, TABLE + 2.6, pz - 1, g);
@@ -314,18 +321,20 @@ function npn(g, b, c0, r) {
   bx(4.6, 4.6, 0.1, 0x1a1a1a, colX(c0 + 1), 4, holeZ(b, r), g);
   texPlane(4.4, 4.4, 40, (c) => { c.fillStyle = '#1a1a1a'; c.fillRect(0, 0, 4.4, 4.4); txt(c, '2N2222A', 2.2, 1.4, 0.75, '#ddd'); txt(c, 'E B C', 2.2, 3, 0.9, '#ddd'); }, colX(c0 + 1), 8.61, holeZ(b, r) + 0.1, g);
 }
-function schottky(g, b, ca, ck, r) {      // 1N5819: corpo nero, fascia grigia dal lato del catodo (ck)
+function schottky(g, b, ca, ck, r) {      // 1N5817: corpo nero, fascia grigia dal lato del catodo (ck)
   const A = onTop(hole(b, ca, r), 2.2), B = onTop(hole(b, ck, r), 2.2); leg(hole(b, ca, r), A, g); leg(hole(b, ck, r), B, g); leg(A, B, g);
   const d = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.35, 5.2, 14), mat(0x161616)); d.position.copy(A.clone().add(B).multiplyScalar(0.5)); d.rotation.z = Math.PI / 2; g.add(d);
   const k = cyl(1.4, 0.8, 0xbbbbbb, 0, 0, 0, g); k.position.copy(d.position).add(V(Math.sign(ck - ca) * 1.9, 0, 0)); k.rotation.z = Math.PI / 2;
 }
-{ // cicalino magnetico 12 mm: R 1k 44h-48h, 2N2222A E47 B48 C49 fila g, 1N5819 49i-52i, cicalino tra 49 (-) e 52 (+) fila f
+{ // cicalino ORIGINALE 3310: R 1k 44h-48h, 2N2222A E47 B48 C49 fila g, 1N5817 49i-52i, cicalino tra 49 (-) e 52 (+) fila f
   const g = grp('piezo');
   resistor(g, hole(2, 44, 'h'), hole(2, 48, 'h'), [0x7a4a1a, 0x111111, 0xcc2222, 0xc9a33a]);
   npn(g, 2, 47, 'g');
   schottky(g, 2, 49, 52, 'i');
-  cyl(6, 9.5, 0x151515, (colX(49) + colX(52)) / 2, 0, holeZ(2, 'f') - 4, g, 30); cyl(1, 0.2, 0x555, (colX(49) + colX(52)) / 2, 9.5, holeZ(2, 'f') - 4, g);
-  for (const c of [49, 52]) leg(hole(2, c, 'f'), V(colX(c), 1, holeZ(2, 'f') - 2), g);
+  // cicalino ORIGINALE del 3310 (disco piatto ~13 mm) appoggiato accanto, con 2 fili saldati infilati in 49f e 52f
+  const cxp = (colX(49) + colX(52)) / 2, czp = holeZ(2, 'f') - 16;
+  cyl(6.5, 3, 0x202020, cxp, 0, czp, g, 30); cyl(2.2, 3.2, 0x8a8a8a, cxp, 0, czp, g, 20);
+  for (const c of [49, 52]) leg(hole(2, c, 'f'), V(colX(c), 1.5, czp + 5), g, c === 52 ? 0xcc3333 : 0x333333);
 }
 { // retroilluminazione: R 1k 47b-51b, 2N2222A E50 B51 C52 fila d (come la vibrazione, piu' a destra)
   const g = grp('bl');
@@ -337,10 +346,12 @@ function schottky(g, b, ca, ck, r) {      // 1N5819: corpo nero, fascia grigia d
   const scheda = (x, z, w, d, col, css, righe) => { bx(w, 1.6, d, col, x, TABLE, z, g); texPlane(w, d, 14, (c) => { c.fillStyle = css; c.fillRect(0, 0, w, d); righe.forEach((r, i) => txt(c, r, w / 2, d / 2 + (i - (righe.length - 1) / 2) * 3.4, i ? 1.8 : 2.4, i ? '#ffd28a' : '#fff')); }, x, TABLE + 1.62, z, g); };
   scheda(150, -40, 26, 17, 0x1d3f8a, '#1d3f8a', ['TP4056 USB-C', 'fase 2: batteria', 'non collegato']);
   bx(9, 3.2, 7.4, 0xaeb2b8, 150 - 10, TABLE + 1.6, -40, g);
+  g.children.forEach(m => { m.userData.fase = 2; });
   scheda(150, 0, 25, 18, 0x222266, '#222266', ['TCA8418', 'tastiera via I2C', 'non collegato']);
   scheda(150, 40, 22, 14, 0x2a5a2a, '#2a5a2a', ['adattatore FPC 24p', 'OV2640: fase 3']);
   bx(8.5, 5, 8.5, 0x111111, 150, TABLE, 72, g); cyl(2.6, 2, 0x333, 150, TABLE + 5, 72, g);
   bx(12, 0.3, 20, 0xc89a3a, 150, TABLE, 57, g);   // cavo flat (75 mm, accorciato nel disegno)
+  g.children.forEach(m => { if (!m.userData.fase) m.userData.fase = 3; });
 }
 { const g = grp('power'); const x = (colX(30) + colX(32)) / 2, z = (holeZ(2, 'e') + holeZ(2, 'f')) / 2;
   bx(6, 3.5, 6, 0x222, x, 0, z, g); cyl(1.75, 1.5, 0x111, x, 3.5, z, g);
@@ -407,7 +418,7 @@ wire(hole(1, 44, 'a'), V(64, TABLE + 2.7, 68), COL.r, 5, { esp: '-', comp: 'vibr
 // piezo, tasto power
 wire(espHole('GPIO47'), hole(2, 44, 'f'), COL.g, H(), { esp: lab('GPIO47'), comp: 'piezo', to: 'R 1 kohm -> base 2N2222A (cicalino)', note: 'SPEAKER (bip di riserva)' });
 wire(hole(2, 47, 'j'), rail(2, -1, 47), COL.k, 2, { esp: '-', comp: 'piezo', to: 'emettitore 2N2222A (cicalino)', note: 'a massa' });
-wire(hole(2, 52, 'j'), rail(2, 1, 52), COL.r, 2, { esp: '-', comp: 'piezo', to: 'cicalino + / catodo 1N5819', note: '3,3 V' });
+wire(hole(2, 52, 'j'), rail(2, 1, 52), COL.r, 2, { esp: '-', comp: 'piezo', to: 'cicalino + / catodo 1N5817', note: '3,3 V' });
 wire(espHole('GPIO0'), hole(2, 30, 'c'), COL.o, H(), { esp: lab('GPIO0'), comp: 'power', to: 'Tasto Power', note: 'POWER_KEY, attivo basso (come BOOT)' });
 wire(hole(2, 30, 'j'), rail(2, -1, 30), COL.k, 2, { esp: '-', comp: 'power', to: 'Tasto Power, altro lato', note: 'a massa' });
 // ---------- alimentazione: niente batteria sul banco ----------
@@ -759,11 +770,10 @@ const gSald = new THREE.Group(); scene.add(gSald);
 const SALD = [
   { dove: micPin('VDD'), cosa: 'INMP441: strip da 6 pin (arriva sfusa)', alt: 'Comprarlo con i pin già saldati (molti venditori li offrono) e infilarlo sulla breadboard.', corto: 'pin già saldati', ok: true },
   { dove: ampPin('DIN'), cosa: 'MAX98357A: strip da 7 pin + morsettiera altoparlante', alt: 'Versione con header già saldato; altoparlante con fili a morsetto a vite o connettore JST precrimpato.', corto: 'pin già saldati', ok: true },
-  { dove: lcdPin('DC'), cosa: 'Basetta del display: strip 8 pin', alt: 'Sul banco: modulo 5110 venduto con pin già saldati (3-4 €) al posto della basetta.', corto: 'modulo 5110 già saldato', ok: true },
-  { dove: V(-78, TABLE + 8, 108), cosa: 'Display ORIGINALE 3310: contatti a molla verso la basetta', alt: 'Senza saldare solo con un adattatore con pogo-pin a molla (stampato in 3D) e mollette che premono il display: funziona ma è delicato. Onestamente: per il telefono finito qui una saldatura o una piccola scheda stampata è la scelta affidabile.', corto: 'pogo-pin + mollette (delicato)', ok: false },
-  { dove: V(0, TABLE + 6, 182), cosa: 'Tastiera ORIGINALE: piste sotto le cupole + 8 fili', alt: 'Piste con nastro di rame adesivo o una basetta PCB stampata con le piazzole; i fili con clip o connettore. Senza stagno si fa, ma il nastro si stacca: per il telefono finito meglio una PCB.', corto: 'nastro di rame / PCB stampata', ok: false },
+  { dove: V(-78, TABLE + 8, 108), cosa: 'Display ORIGINALE 3310: 8 fili sui contatti a molla', alt: 'Senza saldare solo con un adattatore con pogo-pin a molla (stampato in 3D) e mollette che premono il display: funziona ma è delicato. Onestamente: per il telefono finito qui una saldatura o una piccola scheda stampata è la scelta affidabile.', corto: 'pogo-pin + mollette (delicato)', ok: false },
+  { dove: V(0, TABLE + 6, 182), cosa: 'Tastiera ORIGINALE: 8 fili sulle piste della scheda vecchia', alt: 'Piste con nastro di rame adesivo o una basetta PCB stampata con le piazzole; i fili con clip o connettore. Senza stagno si fa, ma il nastro si stacca: per il telefono finito meglio una PCB.', corto: 'nastro di rame / PCB stampata', ok: false },
   { dove: V(62, TABLE + 3, 72), cosa: 'Motorino originale: 2 fili', alt: 'Due morsetti a leva Wago 221 o due clip a coccodrillo tra i fili del motorino e due jumper.', corto: 'Wago 221 / coccodrillo', ok: true },
-  { dove: V((colX(49) + colX(52)) / 2, 10, holeZ(2, 'f') - 4), cosa: 'Cicalino magnetico 12 mm: 2 piedini', alt: 'Ha già i piedini: si infila nella breadboard, niente stagno.', corto: 'piedini da breadboard', ok: true },
+  { dove: V((colX(49) + colX(52)) / 2, 6, holeZ(2, 'f') - 16), cosa: 'Cicalino ORIGINALE 3310: 2 fili', alt: 'Due clip a coccodrillo o un morsetto Wago tra i suoi contatti e due jumper.', corto: 'Wago / coccodrillo', ok: true },
   { dove: () => VARIANTE === 'usb' ? usbPin('VBUS') : V(bb5.x, TABLE + 4, bb5.z), cosa: 'Alimentazione: strip del breakout USB-C / pin del buck-boost', alt: 'USB-C: cavo infilato direttamente nel DevKit, zero fili. Caricatore originale: presa DC e buck-boost con morsetti a vite.', corto: 'cavo nel DevKit / morsetti a vite', ok: true },
   { dove: () => VARIANTE === 'usb' ? usbPin('GND') : V(presaDC.x, TABLE + 10, presaDC.z), cosa: 'Caricatore originale: fili alla presa DC (con diodo e fusibile)', alt: 'Presa DC femmina con morsetti a vite e diodo/fusibile su morsetti Wago: zero stagno.', corto: 'presa DC a vite + Wago', ok: true, solo: 'car' },
 ];
@@ -953,11 +963,7 @@ function lcdAggiorna() {
 const FIN_NOME = { 'Coperchio': 'retro', 'Batteria': 'bat', 'Chassis': 'telaio', 'Scheda (PCB)': 'pcb', 'Display': 'lcd', 'Tastierino': 'gomma', 'Cover frontale': 'fronte', 'Viti Torx': 'viti' };
 FIN_INFO.viti = ['ORIGINALE · Viti Torx T6', '6 viti lunghe ~7 mm', 'Le stesse di prima: tengono la scheda nuova sullo chassis, negli stessi fori.'];
 FIN_INFO.ldo = ['NUOVO · Regolatore 3,3 V (LDO)', 'SOT-23-5, 2,9 x 1,6 mm', 'Montato dalla fabbrica: dai 5 V della USB-C (o dal caricatore) fa i 3,3 V per ESP32, display e microSD.'];
-async function finito3d(on) {
-  finEl.style.display = on ? 'block' : 'none';
-  renderer.domElement.style.visibility = on ? 'hidden' : 'visible';
-  if (!on) { if (P3) P3.show(false); return; }
-  tutti();
+function caricaP3() {
   if (!p3Load) p3Load = import('./phone3d.js').then(({ createPhone3D }) => {
     const tw = () => document.getElementById('telframe').contentWindow;
     P3 = createPhone3D(finEl, {
@@ -965,11 +971,42 @@ async function finito3d(on) {
       lcdCanvas: lcdCv, noMap: true, auri: true,
       onPick: (nome, info) => { const id = info || FIN_NOME[nome]; if (id) { infoFin(id); if (window.UI) UI.apri('info'); } },
     });
-    setInterval(() => { if (VISTA !== 'banco') lcdAggiorna(); }, 80);
+    // lo stesso LCD vivo serve sia al telefono finito sia al display originale sul banco
+    setInterval(() => { lcdAggiorna(); if (lcdOrig) lcdOrig.forEach(t => { t.needsUpdate = true; }); }, 80);
     lcdAggiorna();
     return P3;
   });
-  await p3Load;
+  return p3Load;
+}
+// pezzi ORIGINALI sul banco: copiati dal modello del telefono smontato, quindi identici a quelli della vista "Telefono finito"
+let lcdOrig = null;
+function sdraia(parte, dove, sopra, maxLato) {   // il pezzo del telefono (piano XY, +z verso chi guarda) messo in piano sul tavolo
+  const w = new THREE.Group(); parte.rotation.x = -Math.PI / 2; w.add(parte);
+  const b = new THREE.Box3().setFromObject(w), c = b.getCenter(V()), sz = b.getSize(V());
+  const k = maxLato ? Math.min(1, maxLato / Math.max(sz.x, sz.z)) : 1;
+  parte.position.set(-c.x, -b.min.y, -c.z); w.scale.setScalar(k); w.position.set(0, sopra, 0);
+  dove.add(w); return w;
+}
+async function montaOriginali() {
+  await caricaP3(); await P3.ready;
+  const disp = P3.parte('Display'), gomma = P3.parte('Tastierino');
+  if (disp) {
+    const s = groups.lcd.children[0];
+    s.children.filter(m => m.userData.segnaposto).forEach(m => { m.visible = false; });
+    const w = sdraia(disp, s, 2.6); w.userData.comp = 'lcd';
+    // il display sta davanti alla strip a 8 pin (non sopra): bordo dietro 4 mm oltre la strip
+    s.updateMatrixWorld(true); const bw = new THREE.Box3().setFromObject(w), zs = lcdPin('RST').z; w.position.z += (zs + 4) - bw.min.z;
+    lcdOrig = []; disp.traverse(o => { if (o.material && o.material.map && o.material.map.isCanvasTexture) lcdOrig.push(o.material.map); });
+  }
+  if (gomma) { const w = sdraia(gomma, groups.keypad, TABLE + 1.1); w.position.set(0, TABLE + 1.1, 182); }
+}
+montaOriginali().catch(e => console.warn('pezzi originali non caricati', e));
+async function finito3d(on) {
+  finEl.style.display = on ? 'block' : 'none';
+  renderer.domElement.style.visibility = on ? 'hidden' : 'visible';
+  if (!on) { if (P3) P3.show(false); return; }
+  tutti();
+  await caricaP3();
   P3.show(true);
   P3.setExplode(+document.getElementById('esplodi').value);
   P3.setVisible('Batteria', document.getElementById('batOn') ? document.getElementById('batOn').checked : true);
@@ -1137,3 +1174,38 @@ window.UI = UI;
 // per le prove automatiche
 const prova = { stacca: i => { conns[i].guasto = { stacca: true }; ridisegna(conns[i]); aggiorna(); }, sposta: (i, p) => { conns[i].guasto = { pin: p }; ridisegna(conns[i]); aggiorna(); }, variante, statoTel, valuta, effetto, vista, esplodi };
 window.banco = { conns, groups, select, flyTo, camera, controls, prova, ui: UI, pronto: true, p3: () => P3 };
+
+
+// ---------- i passi del progetto: Fase 1, 2, 3 e la scheda finale su misura ----------
+const FASI = {
+  1: { t: 'Fase 1 · AurI acceso sul banco', c: '~93 € (ordine Amazon, arriva subito)', o: 'Schermo, tasti e vibrazione ORIGINALI del 3310 + ESP32, microfono e amplificatore: AurI parte, risponde a voce, suona e vibra. Alimentato dalla USB-C del PC.', pezzi: 'ESP32-S3 N16R8, INMP441, MAX98357A + altoparlante, 2N2222A, resistenze, diodi 1N5817, breadboard e Dupont, filo 30 AWG + flussante per saldare display e tastiera originali.' },
+  2: { t: 'Fase 2 · Diventa portatile', c: '~58 €', o: 'Batteria BLC-2 originale (o LiPo) con caricatore USB-C TP4056 e memoria microSD per musica, foto e dati: il banco si stacca dal PC.', pezzi: 'TP4056 USB-C con protezione, modulo microSD, condensatori.' },
+  3: { t: 'Fase 3 · Dentro il 3310', c: '~44 €', o: 'Tutto saldato e chiuso nella scocca: la tastiera passa al TCA8418 (I2C) e libera i pin per la fotocamera OV2640.', pezzi: 'TCA8418, OV2640 + adattatore FPC 24 pin, flussante.' },
+  4: { t: 'Finale · Scheda AurI su misura', c: 'PCB assemblata (JLCPCB/PCBWay)', o: 'Una scheda verde con la stessa sagoma di quella del 3310: ESP32, audio, USB-C e caricatore montati in fabbrica. Display, cupole, motorino e cicalino ORIGINALI appoggiano sulle piazzole: zero fili.', pezzi: 'Vedi "Telefono finito": esplodi per vedere ogni strato.' },
+};
+let FASE = 1;
+const fasiBar = document.createElement('div'); fasiBar.id = 'fasi';
+fasiBar.innerHTML = [1, 2, 3, 4].map(n => `<button data-f="${n}">${n < 4 ? 'Fase ' + n : 'Finale'}</button>`).join('');
+const fasiCard = document.createElement('div'); fasiCard.id = 'fasecard';
+document.body.append(fasiBar, fasiCard);
+const st = document.createElement('style');
+st.textContent = `#fasi{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:3;display:flex;gap:4px;background:rgba(20,24,32,.85);border:1px solid #2a3140;border-radius:99px;padding:3px}
+#fasi button{border:0;background:none;color:#e8ecf2;font:600 13px system-ui;padding:6px 12px;border-radius:99px;cursor:pointer}
+#fasi button.on{background:#9fe06a;color:#10140c}
+#fasecard{position:fixed;left:210px;bottom:16px;max-width:min(460px,calc(100vw - 32px));z-index:3;background:rgba(15,17,21,.9);border:1px solid #2a3140;border-radius:14px;padding:10px 14px;color:#e8ecf2;font:13px/1.4 system-ui}
+#fasecard b{color:#9fe06a}#fasecard .c{color:#ffd28a}
+@media (max-width:700px){#fasi{top:auto;bottom:calc(76px + env(safe-area-inset-bottom,0px));left:50%}#fasecard{display:none}}`;
+document.head.appendChild(st);
+function fase(n) {
+  FASE = n;
+  fasiBar.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.f === n));
+  const f = FASI[n]; fasiCard.innerHTML = `<b>${f.t}</b> · <span class="c">${f.c}</span><br>${f.o}<br><small>Pezzi: ${f.pezzi}</small>`;
+  if (n === 4) { vista('finito'); return; }
+  if (VISTA !== 'banco') vista('banco');
+  const setT = (k, on) => { const i = document.querySelector(`#toggles input[data-k="${k}"]`); if (i && i.checked !== on) { i.checked = on; i.dispatchEvent(new Event('change', { bubbles: true })); } };
+  setT('sd', n >= 2); setT('extra', n >= 2);
+  if (groups.extra) groups.extra.children.forEach(m => { m.visible = (m.userData.fase || 2) <= n; });
+}
+fasiBar.addEventListener('click', e => { const b = e.target.closest('button'); if (b) fase(+b.dataset.f); });
+document.querySelectorAll('#viste button').forEach(b => b.addEventListener('click', () => { if (b.dataset.v === 'finito') fasiBar.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.f === '4')); else if (FASE === 4) fase(1); }));
+fase(1);
