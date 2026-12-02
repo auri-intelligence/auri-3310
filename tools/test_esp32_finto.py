@@ -128,8 +128,79 @@ class I2C:
         return []
 
 
+import math  # noqa: E402
+import struct  # noqa: E402
+
+# --- I2S finto: altoparlante (TX) che registra i campioni, microfono (RX) che produce una voce finta ---
+# Tempi veri: un giro di DMA dura quanto i suoi campioni a quella frequenza (orologio virtuale CLK).
+AUDIO = {'tx': [], 'tx_rate': [], 'aperti': 0, 'mic': True, 'pin_ok': True, 'eventi': []}
+
+
+class I2S:
+    TX, RX, MONO, STEREO = 0, 1, 0, 1
+
+    def __init__(self, id, sck=None, ws=None, sd=None, mode=0, bits=16, format=0, rate=16000, ibuf=0):
+        assert sck.n == board.I2S_BCLK and ws.n == board.I2S_WS, 'clock I2S sui pin sbagliati'
+        assert sd.n == (board.I2S_DOUT if mode == I2S.TX else board.I2S_DIN), 'dati I2S sul pin sbagliato'
+        assert mode == I2S.TX and bits == 16 or mode == I2S.RX and bits == 32, 'bit per campione inattesi'
+        self.mode, self.bits, self.rate, self.cb, self.vivo = mode, bits, rate, None, True
+        self.fase = 0
+        AUDIO['aperti'] += 1
+        assert AUDIO['aperti'] == 1, 'due I2S aperti insieme sullo stesso bus'
+        if mode == I2S.TX:
+            AUDIO['tx_rate'].append(rate)
+
+    def irq(self, cb):
+        self.cb = cb
+
+    def _dopo(self, campioni):
+        # il DMA non aspetta il programma: il giro dopo parte quando finisce quello prima (in microsecondi)
+        t_prima = getattr(self, 't_us', 0)
+        t0 = t_prima if CLK[0] * 1000 - t_prima < 100000 else CLK[0] * 1000   # entro il buffer DMA: nessun buco
+        self.t_us = t0 + campioni * 1000000 // self.rate
+        AUDIO['eventi'].append((self.t_us / 1000, self))
+
+    def write(self, buf):
+        assert self.vivo and self.mode == I2S.TX
+        b = bytes(buf)
+        AUDIO['tx'].append(b)
+        self._dopo(len(b) // 2)
+        return len(b)
+
+    def readinto(self, buf):
+        assert self.vivo and self.mode == I2S.RX
+        n = len(buf) // 4
+        for i in range(n):
+            # voce finta: 220 Hz che sale e scende, 24 bit allineati in alto nello slot da 32 (come l'INMP441)
+            v = int(900000 * math.sin(self.fase) * (0.5 + 0.5 * math.sin(self.fase / 40))) if AUDIO['mic'] else 0
+            self.fase += 2 * math.pi * 220 / self.rate
+            struct.pack_into('<i', buf, i * 4, v << 8)
+        self._dopo(n)
+        return len(buf)
+
+    def deinit(self):
+        if self.vivo:
+            self.vivo = False
+            AUDIO['aperti'] -= 1
+
+
+def _audio_passa():
+    ev = AUDIO['eventi']
+    while True:
+        pronti = [e for e in ev if e[0] <= CLK[0]]
+        if not pronti:
+            return
+        for e in pronti:
+            ev.remove(e)
+            if e[1].vivo and e[1].cb:
+                e[1].cb(e[1])
+
+
+_sleep = tm.sleep_ms
+tm.sleep_ms = lambda ms: (_sleep(ms), _audio_passa())
+
 machine = types.ModuleType('machine')
-machine.Pin, machine.SPI, machine.PWM, machine.ADC, machine.I2C = Pin, SPI, PWM, ADC, I2C
+machine.Pin, machine.SPI, machine.PWM, machine.ADC, machine.I2C, machine.I2S = Pin, SPI, PWM, ADC, I2C, I2S
 machine.deepsleep = lambda *a: (_ for _ in ()).throw(SystemExit('deepsleep'))
 machine.SDCard = lambda **k: (_ for _ in ()).throw(OSError('niente microSD'))
 sys.modules['machine'] = machine
@@ -311,6 +382,95 @@ def bridge_lento(s, hal):
     req.request = _request
 
 
+def freq_tx(b, rate):
+    """Frequenza di un'onda dai passaggi per lo zero."""
+    s = struct.unpack('<%dh' % (len(b) // 2), b)
+    z = sum(1 for i in range(1, len(s)) if (s[i - 1] < 0) != (s[i] < 0))
+    return z / 2 / (len(s) / rate)
+
+
+def wav(pcm, rate):
+    return (b'RIFF' + struct.pack('<I', 36 + len(pcm)) + b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 1, 1, rate, rate * 2, 2, 16)
+            + b'data' + struct.pack('<I', len(pcm)) + pcm)
+
+
+def prova_audio(s, hal):
+    import base64
+    assert hal.audio, "l'I2S doveva partire"
+    # 1) bip sull'altoparlante: durata e frequenza giuste, poi l'I2S si spegne da solo
+    AUDIO['tx'].clear()
+    hal.beep(1000, 200, 3)
+    gira(s, 600)
+    b = b''.join(AUDIO['tx'])
+    durata = len(b) / 2 / board.AUDIO_RATE * 1000
+    f = freq_tx(b, board.AUDIO_RATE)
+    assert 180 <= durata <= 220 and 950 <= f <= 1050, (durata, f)
+    assert hal.audio.mode == '' and AUDIO['aperti'] == 0, "dopo il bip l'I2S deve spegnersi (amplificatore in standby)"
+    print('ok  bip I2S: %d ms a %d Hz sul MAX98357A, poi I2S spento' % (durata, f))
+    # 2) una melodia del sistema (piu' note di fila) non si blocca e non lascia l'I2S acceso
+    AUDIO['tx'].clear()
+    s.play('c6:16 g5:16 e5:16 c5:4', 200)
+    gira(s, 2500)
+    assert AUDIO['tx'] and AUDIO['aperti'] == 0
+    print('ok  melodia: %d blocchi DMA, I2S spento alla fine' % len(AUDIO['tx']))
+    # 3) voce: 1,5 s al microfono -> PCM 16 kHz al bridge -> risposta parlata a 22,05 kHz dall'altoparlante
+    inviato = {}
+    risposta_pcm = struct.pack('<h', 3000) * 2205 + struct.pack('<h', -3000) * 2205
+
+    def bridge(method, url, data=None, headers=None, timeout=None):
+        inviato.update(json.loads(data))
+        class R:
+            def json(self):
+                return {'text': 'ciao, ti ho sentito', 'audio': base64.b64encode(wav(risposta_pcm, 22050)).decode()}
+            def close(self):
+                pass
+        return R()
+    req.request = bridge
+    AUDIO['mic'] = True
+    assert hal.voice_start()
+    livelli = []
+    for _ in range(75):
+        s.step(); tm.sleep_ms(20); livelli.append(hal.mic_level())
+    AUDIO['tx'].clear(); AUDIO['tx_rate'].clear()
+    hal.voice_stop('http://192.168.1.2:8787/v1/voice', {'lang': 'it'}, '')
+    r = None
+    for _ in range(50):
+        r = hal.voice_poll()
+        if r:
+            break
+        gira(s, 20)
+    pcm = base64.b64decode(inviato['audio'])
+    sec = len(pcm) / 2 / inviato['rate']
+    picco = max(abs(v) for v in struct.unpack('<%dh' % (len(pcm) // 2), pcm))
+    assert inviato['rate'] == 16000 and inviato['lang'] == 'it' and 1.3 <= sec <= 1.6, (inviato['rate'], sec)
+    assert 2000 < picco < 32767, 'volume della voce strano: %d' % picco
+    assert max(livelli) > 20, 'le tacche del microfono non si muovono'
+    assert r and r.get('text') == 'ciao, ti ho sentito' and 'audio' not in r, r
+    gira(s, 800)
+    assert AUDIO['tx_rate'] == [22050] and b''.join(AUDIO['tx']) == risposta_pcm, 'risposta vocale non suonata giusta'
+    print('ok  voce: %.2f s registrati (picco %d, tacche fino a %d), inviati a 16 kHz, risposta suonata a 22050 Hz'
+          % (sec, picco, max(livelli)))
+    # 4) microfono staccato: errore chiaro invece di mandare silenzio al bridge
+    AUDIO['mic'] = False
+    inviato.clear()
+    hal.voice_start()
+    gira(s, 1000)
+    hal.voice_stop('http://192.168.1.2:8787/v1/voice', {}, '')
+    r = hal.voice_poll()
+    assert r and 'microfono' in r.get('error', '') and not inviato, r
+    AUDIO['mic'] = True
+    print('ok  microfono staccato: "%s", niente inviato' % r['error'])
+    # 5) bip solo sul cicalino (BIP = 'cicalino'): niente I2S
+    board.BIP = 'cicalino'
+    AUDIO['tx'].clear()
+    hal.beep(800, 50, 2)
+    assert not AUDIO['tx'] and STATO['pwm'].get(board.SPEAKER), 'con BIP=cicalino il bip va sul GPIO 47'
+    gira(s, 200)
+    board.BIP = 'amp'
+    print('ok  BIP = cicalino: bip sul GPIO %d col PWM, I2S fermo' % board.SPEAKER)
+    req.request = _request
+
+
 def main():
     cfg = {'bridge_url': 'http://192.168.1.2:8787', 'token': '', 'scores_url': 'https://script.example/exec'}
     hal = ESP32Hal()
@@ -320,6 +480,7 @@ def main():
     assert app(s) == 'Home', app(s)
     png('01_home')
     print('ok  accensione fino alla Home con la HAL vera')
+    prova_audio(s, hal)
 
     # tutte le voci del menu principale, con tasti a raffica
     rnd = random.Random(7)

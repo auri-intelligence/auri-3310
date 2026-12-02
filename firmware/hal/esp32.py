@@ -64,6 +64,147 @@ class Keypad:
         return ev
 
 
+class Audio:
+    """MAX98357A (uscita) e INMP441 (microfono) sullo stesso bus I2S: BCLK e WS in comune.
+    Suona o ascolta, mai insieme: l'I2S si riconfigura a ogni cambio. Tutto non bloccante (irq):
+    il ciclo del telefono continua a disegnare e a leggere i tasti mentre suona o registra."""
+    CHUNK = 2048            # byte per giro di DMA (TX: 1024 campioni a 16 bit; RX: 512 campioni a 32 bit)
+    MAX_REC_S = 12          # oltre si smette di registrare (12 s di voce = 384 KB, stanno in PSRAM)
+
+    def __init__(self):
+        self.I2S = machine.I2S              # AttributeError se il firmware non ha l'I2S: niente audio
+        self.dev = None
+        self.mode = ''                      # '' | 'tx' | 'rx'
+        self.rate = board.AUDIO_RATE
+        self.out = None                     # memoryview di cio' che resta da suonare
+        self.idle_at = 0
+        self.rec = None                     # bytearray PCM 16 bit mono, durante la registrazione
+        self.level = 0
+        self.rx_buf = None
+
+    def _open(self, mode, rate):
+        if self.mode == mode and self.rate == rate:
+            return
+        self.close()
+        I2S = self.I2S
+        if mode == 'tx':
+            self.dev = I2S(0, sck=machine.Pin(board.I2S_BCLK), ws=machine.Pin(board.I2S_WS),
+                           sd=machine.Pin(board.I2S_DOUT), mode=I2S.TX, bits=16, format=I2S.MONO,
+                           rate=rate, ibuf=self.CHUNK * 4)
+        else:
+            # INMP441: dato a 24 bit dentro uno slot da 32 (con 16 il microfono non riceve abbastanza clock)
+            self.dev = I2S(0, sck=machine.Pin(board.I2S_BCLK), ws=machine.Pin(board.I2S_WS),
+                           sd=machine.Pin(board.I2S_DIN), mode=I2S.RX, bits=32, format=I2S.MONO,
+                           rate=rate, ibuf=self.CHUNK * 8)
+        self.mode, self.rate = mode, rate
+        self.dev.irq(self._tx_done if mode == 'tx' else self._rx_done)
+
+    def close(self):
+        if self.dev:
+            try:
+                self.dev.deinit()
+            except Exception:
+                pass
+        self.dev, self.mode, self.out = None, '', None
+        # DIN dell'amplificatore fermo a 0: senza clock il MAX98357A si spegne da solo (niente fruscio)
+        try:
+            machine.Pin(board.I2S_DOUT, machine.Pin.OUT, value=0)
+        except Exception:
+            pass
+
+    # --- uscita ---
+    def play(self, pcm, rate=None):
+        """pcm: bytes PCM 16 bit mono little endian. Interrompe quello che stava suonando."""
+        if self.mode == 'rx':
+            return                           # mentre si parla al microfono l'altoparlante tace
+        self._open('tx', rate or board.AUDIO_RATE)
+        first = self.out is None
+        self.out = memoryview(pcm)
+        if first:
+            self._feed()
+
+    def _feed(self):
+        o = self.out
+        if o is None or not self.dev:
+            return
+        if not len(o):
+            self.out = None
+            self.idle_at = time.ticks_ms()
+            return
+        n = min(len(o), self.CHUNK)
+        self.out = o[n:]
+        self.dev.write(o[:n])                # con irq attivo ritorna subito: il DMA copia, poi _tx_done
+
+    def _tx_done(self, _):
+        self._feed()
+
+    def tone(self, freq, ms, vol=3):
+        import struct
+        a = min(3, max(1, vol)) * 2600       # ~ -8 dB al volume massimo: il 20 mm da 1 W non gracchia
+        half = max(1, self.rate // (2 * max(20, freq)))
+        period = struct.pack('<h', a) * half + struct.pack('<h', -a) * half
+        n = max(1, (self.rate * ms // 1000) // (2 * half))
+        self.play(period * n)
+
+    def busy(self):
+        return self.out is not None
+
+    # --- microfono ---
+    def rec_start(self):
+        self._open('rx', board.AUDIO_RATE)
+        self.rec = bytearray()
+        self.rx_buf = bytearray(self.CHUNK)
+        self.dev.readinto(self.rx_buf)        # non bloccante: _rx_done quando e' pieno
+
+    def _rx_done(self, _):
+        if self.rec is None or not self.dev:
+            return
+        import array
+        s = array.array('i', self.rx_buf)
+        # 24 bit utili in alto nello slot da 32: >> 14 porta la voce normale a ~ +-8000 senza saturare
+        o = array.array('h', (max(-32768, min(32767, v >> 14)) for v in s))
+        self.rec.extend(o)
+        pk = max(max(o), -min(o)) if len(o) else 0
+        self.level = min(100, pk * 100 // 12000)   # tacche "ti ascolto" dell'assistente: si vede se sente
+        if len(self.rec) >= self.MAX_REC_S * board.AUDIO_RATE * 2:
+            return                            # pieno: smette di leggere, rec_stop raccoglie
+        self.dev.readinto(self.rx_buf)
+
+    def rec_stop(self):
+        pcm, self.rec = self.rec, None
+        self.close()
+        return bytes(pcm or b'')
+
+    def tick(self):
+        # ~200 ms dopo l'ultimo suono l'I2S si spegne: l'amplificatore va in standby e consuma ~2 uA
+        if self.mode == 'tx' and self.out is None and time.ticks_diff(time.ticks_ms(), self.idle_at) > 200:
+            self.close()
+
+
+def wav_pcm(data):
+    """WAV (PCM 16 bit, mono o stereo) -> (pcm mono, rate). None se non e' un WAV che sappiamo suonare."""
+    import struct
+    if len(data) < 44 or data[:4] != b'RIFF' or data[8:12] != b'WAVE':
+        return None
+    i, rate, ch, bits = 12, 16000, 1, 16
+    while i + 8 <= len(data):
+        tag, size = data[i:i + 4], struct.unpack('<I', data[i + 4:i + 8])[0]
+        if tag == b'fmt ':
+            fmt, ch, rate = struct.unpack('<HHI', data[i + 8:i + 16])
+            bits = struct.unpack('<H', data[i + 22:i + 24])[0]
+            if fmt != 1 or bits != 16:
+                return None
+        elif tag == b'data':
+            pcm = data[i + 8:i + 8 + size]
+            if ch == 2:                       # stereo: tiene il canale sinistro
+                import array
+                s = array.array('h', pcm)
+                pcm = bytes(array.array('h', (s[k] for k in range(0, len(s), 2))))
+            return pcm, rate
+        i += 8 + size + (size & 1)
+    return None
+
+
 class SHT40:
     ADDR = 0x44
 
@@ -90,7 +231,12 @@ class ESP32Hal:
         self.chg = machine.Pin(board.CHG_DET, machine.Pin.IN, machine.Pin.PULL_UP)
         self.spk = machine.PWM(machine.Pin(board.SPEAKER), freq=1000, duty_u16=0)
         self.tone_until = 0
-        self.bl = machine.PWM(machine.Pin(board.BACKLIGHT), freq=1000, duty_u16=0)
+        try:
+            self.audio = Audio() if getattr(board, 'I2S_BCLK', None) is not None else None
+        except Exception:
+            self.audio = None                 # firmware senza I2S: i bip restano sul cicalino
+        self._voice = None                    # risultato della richiesta vocale (None = in corso)
+        self.bl =machine.PWM(machine.Pin(board.BACKLIGHT), freq=1000, duty_u16=0)
         self.vib = machine.Pin(board.VIBRA, machine.Pin.OUT, value=0)
         self.vib_until = 0
         self._req = {}             # richieste di rete in corso in un thread: id -> risultato
@@ -127,6 +273,8 @@ class ESP32Hal:
         if self.tone_until and time.ticks_diff(time.ticks_ms(), self.tone_until) > 0:
             self.spk.duty_u16(0)
             self.tone_until = 0
+        if self.audio:
+            self.audio.tick()
         if self.vib_until and time.ticks_diff(time.ticks_ms(), self.vib_until) > 0:
             self.vib(0)
             self.vib_until = 0
@@ -155,9 +303,17 @@ class ESP32Hal:
         # non-blocking: events() switches the tone off when its time is up
         if not vol:
             return
-        self.spk.freq(freq)
-        self.spk.duty_u16(vol * 6000)
-        self.tone_until = time.ticks_add(time.ticks_ms(), ms)
+        dove = getattr(board, 'BIP', 'cicalino')
+        if self.audio and dove in ('amp', 'entrambi'):
+            try:
+                self.audio.tone(freq, ms, vol)
+            except Exception:
+                self.audio = None             # I2S guasto: da qui in poi bip sul cicalino
+                dove = 'cicalino'
+        if dove in ('cicalino', 'entrambi') or not self.audio:
+            self.spk.freq(freq)
+            self.spk.duty_u16(vol * 6000)
+            self.tone_until = time.ticks_add(time.ticks_ms(), ms)
 
     def wifi_level(self):
         if not self.wlan.isconnected():
@@ -215,6 +371,8 @@ class ESP32Hal:
         self.lcd.cmd(0x24)
         self.bl.duty_u16(0)
         self.spk.duty_u16(0)
+        if self.audio:
+            self.audio.close()
         self.wlan.active(False)
         while not self.pwr():
             time.sleep_ms(10)
@@ -227,14 +385,62 @@ class ESP32Hal:
             out['temperature'], out['humidity'] = self.sht.read()
         return out
 
+    def mic_level(self):
+        a = self.audio
+        return a.level if a and a.mode == 'rx' else -1
+
+    # --- voce: INMP441 -> PCM 16 kHz -> bridge (stesso formato del simulatore web, auri-io.js) ---
     def voice_start(self):
-        return False
+        if not self.audio:
+            return False
+        self._voice = None
+        try:
+            self.audio.rec_start()
+            return True
+        except Exception as e:
+            self._voice = {'error': 'Microfono: ' + (str(e) or 'I2S')}
+            return True
 
     def voice_stop(self, url, params, token):
-        pass
+        if self._voice is not None:           # errore gia' all'avvio
+            return
+        pcm = self.audio.rec_stop() if self.audio else b''
+        # INMP441 staccato o senza corrente: SD resta fermo e arrivano solo zeri (o quasi)
+        if len(pcm) < board.AUDIO_RATE // 5 or not any(pcm[i] not in (0, 255) for i in range(1, len(pcm), 97)):
+            self._voice = {'error': 'Audio vuoto: controlla il microfono'}
+            return
+        import binascii
+        body = dict(params)
+        body['audio'] = binascii.b2a_base64(pcm).decode().strip()
+        body['rate'] = board.AUDIO_RATE
+        del pcm
+        self._voice_rid = self.request_start('POST', url, body, token)
+        self._voice = None
 
     def voice_poll(self):
-        return {'error': 'Microfono non ancora collegato'}
+        if self._voice is not None:
+            r, self._voice = self._voice, None
+            return r
+        rid = getattr(self, '_voice_rid', None)
+        if rid is None:
+            return None
+        got = self.request_poll(rid)
+        if got is None:
+            return None
+        self._voice_rid = None
+        r, err = got
+        if err or not isinstance(r, dict):
+            return {'error': 'Bridge: ' + (err or 'risposta strana')}
+        a = r.pop('audio', None)
+        if a and self.audio:                  # la risposta parlata di AurI esce dall'altoparlante
+            try:
+                import binascii
+                w = wav_pcm(binascii.a2b_base64(a))
+                if w:
+                    self.audio.play(w[0], w[1])
+            except Exception:
+                pass
+        return r
 
     # --- microSD -------------------------------------------------------
     def sd_mount(self):

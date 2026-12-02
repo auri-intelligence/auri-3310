@@ -378,13 +378,14 @@ window.auriTime = () => {
 };
 // vibrazione: niente "void offsetWidth" (forzava il ricalcolo della pagina a ogni urto, ~1 ms)
 window.auriVibrate = ms => {
+  if (window.auriGuasto && window.auriGuasto.noVibra) return;   // banco: motorino staccato
   phone.classList.remove('shake');
   requestAnimationFrame(() => phone.classList.add('shake'));
   if (navigator.vibrate) navigator.vibrate(ms);
 };
 let audio;
 window.auriBeep = (f, ms, vol = 3) => {
-  if (window.auriMuted) return;
+  if (window.auriMuted || (window.auriGuasto && window.auriGuasto.muto)) return;   // banco: amplificatore staccato
   // un solo oscillatore sempre acceso (il 3310 era monofonico): a ogni bip si cambiano solo nota e
   // volume, invece di creare e collegare nodi nuovi ogni volta (era la meta' del costo di un passo di gioco)
   try {

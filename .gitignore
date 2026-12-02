@@ -51,5 +51,6 @@ tools/mpy/
 
 # screenshot di AliExpress (materiale di terzi, carrello personale)
 tools/video/social_acquisti/screen/
+tools/video/social_fasi/screen/
 # impostazioni locali di Claude Code
 .claude/

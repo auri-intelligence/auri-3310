@@ -71,6 +71,8 @@
 
   window.auriVoiceStart = () => {
     chunks = []; result = '';
+    // banco ESP32 in 3D: microfono staccato o senza clock -> lo stesso errore del telefono vero (hal/esp32.py)
+    if (window.auriGuasto && window.auriGuasto.micMorto) { recording = false; result = JSON.stringify({ error: 'Audio vuoto: controlla il microfono' }); return true; }
     recording = true;
     prepare().catch(e => { recording = false; result = JSON.stringify({ error: 'Microfono: ' + e.message }); });
     return true;
@@ -98,7 +100,7 @@
     fetch(url, { method: 'POST', headers, body: JSON.stringify(body) })
       .then(r => r.json())
       .then(r => {
-        if (r.audio) new Audio('data:audio/wav;base64,' + r.audio).play().catch(() => {});
+        if (r.audio && !(window.auriGuasto && window.auriGuasto.muto)) new Audio('data:audio/wav;base64,' + r.audio).play().catch(() => {});
         delete r.audio;
         result = JSON.stringify(r);
       })
