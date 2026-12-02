@@ -57,3 +57,6 @@ tools/video/social_fasi/screen/
 
 # video e social: solo in locale, mai sul main
 tools/video/
+
+# diario di lavoro: solo in locale
+contesti/
