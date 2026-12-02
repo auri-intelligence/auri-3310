@@ -1,62 +1,48 @@
+# --- solo in locale, mai su GitHub ---
+# video, storie e social (anche la loro storia e' stata tolta)
+tools/video/
+# diario di lavoro e regole del progetto
+contesti/
+# file temporanei di lavoro (regola: tutto resta su Z:)
+tmp/
+# impostazioni locali di Claude Code
+.claude/
+
+# --- build, ambienti e cache (si ricreano) ---
 build/
 sdkconfig
 sdkconfig.old
 __pycache__/
 .venv/
-.env
-*.pdf
-~$*
-docs/reference/
-docs/photos/v1_1/
-img/
-firmware/config.json
-firmware/.simdata/
-shots/
-docs/scans/cover.png
-bridge/config.json
+tools/mpy/
+tools/voce/
 bridge/.venv/
 bridge/models/
-tools/video/.venv/
-tools/video/*/out/
-tools/video/*/girato/
-tools/video/**/*.mp4
-tools/video/**/*.wav
+hardware/cervello/pesi/
+
+# --- configurazioni e segreti ---
+.env
+firmware/config.json
+bridge/config.json
+tools/classifica/chiave_registro.txt
+
+# --- dati locali del simulatore ---
+firmware/.simdata/
+
+# --- documenti e immagini pesanti o di terzi ---
+*.pdf
+~$*
+img/
+shots/
+docs/reference/
+docs/photos/v1_1/
+docs/scans/cover.png
 docs/scans/componenti fronte.png
 docs/scans/componenti retro.png
 
-# video e audio pesanti, ovunque nel repo
+# --- video e audio, ovunque ---
 *.mp4
 *.mov
 *.webm
 *.mkv
 *.avi
-
-# immagini generate per i video (copertine, commenti, profilo)
-tools/video/**/*.png
-
-# file temporanei di lavoro (regola: tutto resta su Z:)
-tmp/
-
-# clonazione voce locale (venv, modelli, campione della voce)
-tools/voce/
-
-# pesi del cervello del telefono vero (si riscaricano con prepara_sd.py)
-hardware/cervello/pesi/
-
-# chiave per leggere il registro del simulatore (segreta)
-tools/classifica/chiave_registro.txt
-
-# compilatore .mpy (venv e cache, si ricrea)
-tools/mpy/
-
-# screenshot di AliExpress (materiale di terzi, carrello personale)
-tools/video/social_acquisti/screen/
-tools/video/social_fasi/screen/
-# impostazioni locali di Claude Code
-.claude/
-
-# video e social: solo in locale, mai sul main
-tools/video/
-
-# diario di lavoro: solo in locale
-contesti/
