@@ -145,4 +145,11 @@ def main_menu(sys):
         (t('camera'), icons.CAMERA, open_camera), (t('sensors'), icons.SENSORS, open_sensori), (t('settings'), icons.SETTINGS, open_settings),
         (t('info'), icons.INFO, open_info),
     ]
+    # Natale: i messaggi con disegno (dicembre e prima settimana di gennaio)
+    tm = sys.hal.localtime() if hasattr(sys.hal, 'localtime') else None
+    if tm is None or tm[1] == 12 or (tm[1] == 1 and tm[2] <= 6):
+        def open_auguri():
+            from apps.auguri import Auguri
+            sys.push(Auguri(sys))
+        items.insert(1, ('Auguri', icons.AUGURI, open_auguri))
     return IconMenu(sys, items)

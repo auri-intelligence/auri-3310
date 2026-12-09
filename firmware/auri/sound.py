@@ -14,6 +14,16 @@ RINGTONES = (
     ('Morse SMS', 'b6:32 -:32 b6:32 -:32 b6:32 -:16 b6:16 -:32 b6:16 -:16 b6:32 -:32 b6:32 -:32 b6:32', 125),
     ('Bip bip', 'a6:16 -:16 a6:16 -:8 a6:16 -:16 a6:16', 120),
 )
+# Natale: solo melodie di pubblico dominio (Jingle Bells, Pierpont 1857; We Wish You a Merry Christmas,
+# tradizionale inglese; Stille Nacht, Gruber 1818), trascritte da noi.
+XMAS = (
+    ('Jingle Bells', 'e6:8 e6:8 e6:4 e6:8 e6:8 e6:4 e6:8 g6:8 c6:8. d6:16 e6:2 f6:8 f6:8 f6:8. f6:16 f6:8 e6:8 '
+     'e6:8 e6:16 e6:16 e6:8 d6:8 d6:8 e6:8 d6:4 g6:4', 180),
+    ('Buon Natale', 'd5:4 g5:4 g5:8 a5:8 g5:8 f#5:8 e5:4 e5:4 e5:4 a5:4 a5:8 b5:8 a5:8 g5:8 f#5:4 d5:4 d5:4 '
+     'b5:4 b5:8 c6:8 b5:8 a5:8 g5:4 e5:4 d5:8 d5:8 e5:4 a5:4 f#5:4 g5:2', 200),
+    ('Stille Nacht', 'g5:4. a5:8 g5:4 e5:2. g5:4. a5:8 g5:4 e5:2. d6:2 d6:4 b5:2. c6:2 c6:4 g5:2.', 150),
+)
+RINGTONES = RINGTONES + XMAS
 BOOT = 'c5:16 g5:16 c6:16 e6:16 g6:8 c7:4'
 SHUTDOWN = 'g6:16 e6:16 c6:16 g5:16 c5:4'
 # messaggio in arrivo: "SMS" in Morse (... -- ...), come facevano i telefoni di allora

@@ -79,6 +79,10 @@ def Impostazioni(sys):
             m.rebuild = lambda: setattr(m, 'items', [(('>' if i == st['ringtone'] else ' ') + r[0], pick(i)) for i, r in enumerate(RINGTONES)])
             sys.push(m)
 
+        def compositore():
+            from apps.compositore import Compositore
+            sys.push(Compositore(sys))
+
         def toggle(key):
             def run():
                 st.set(**{key: not st[key], 'profile': 'custom'})
@@ -90,6 +94,7 @@ def Impostazioni(sys):
             ('2 %s %d' % (t('volume'), st['volume']), lambda: sys.push(Volume(sys))),
             ('3 %s %s' % (t('vibration'), onoff(st['vibra'])), toggle('vibra')),
             ('4 %s %s' % (t('keytones'), onoff(st['keytones'])), toggle('keytones')),
+            ('5 Compositore', compositore),
         ]
 
     def display():
