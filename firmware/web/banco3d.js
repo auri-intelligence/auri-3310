@@ -90,14 +90,14 @@ const groups = {};      // id -> THREE.Group
 const INFO = {
   devkit: ['ESP32-S3-DevKitC-1 N16R8 (pin già saldati)', '~63 x 25,4 mm, header 2x22 passo 2,54 mm (file a 22,86 mm)', 'logica 3,3 V; alimentazione USB 5 V', 'https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html', 'Flash 16 MB, PSRAM ottale 8 MB (GPIO 33-37 occupati). Due USB: usare quella marcata USB (nativa) per il REPL e per caricare il firmware. Ne arrivano 2: una di scorta.'],
   bb: ['Breadboard 830 punti (x2)', '165,1 x 54,6 x 8,5 mm, 63 colonne, file a-j, 4 barre', '-', 'https://it.wikipedia.org/wiki/Breadboard', 'Il DevKit e largo: una breadboard per fila di pin. La barra interna di ciascuna e staccata, le due tavole sono a ~18 mm.'],
-  lcd: ["RIUSO · Display ORIGINALE del 3310 (PCD8544, 84x48)", "display ~38 x 34 mm con i contatti a molla; 8 fili da 30 AWG saldati sui contatti fino a una basetta con strip 8 pin: RST CE DC DIN CLK VCC BL GND", "2,7-3,3 V (VCC a 3,3 V, mai 5 V)", "https://www.sparkfun.com/datasheets/LCD/Monochrome/Nokia5110.pdf", "Si usa il display del tuo 3310 smontato: dentro c'e' lo stesso controller del modulo 5110, quindi il firmware lo pilota senza cambiare nulla. Il nome dei contatti va verificato col multimetro prima di saldare (VDD e GND per primi). Il display originale non ha LED: la luce del 3310 sta sulla scheda vecchia; sul banco il pin BL (2N2222A, GPIO 7) puo' accendere quei LED o due LED bianchi."],
+  lcd: ["RIUSO · Display ORIGINALE del 3310 (PCD8544, 84x48)", "display ~38 x 34 mm con i contatti a molla; 8 fili da 30 AWG saldati sui contatti fino a una basetta con strip 8 pin: RST CE DC DIN CLK VCC VOUT GND; condensatore elettrolitico 1 uF tra VOUT (+) e GND sulla basetta", "2,7-3,3 V (VCC a 3,3 V, mai 5 V)", "https://www.sparkfun.com/datasheets/LCD/Monochrome/Nokia5110.pdf", "Si usa il display del tuo 3310 smontato: dentro c'e' lo stesso controller del modulo 5110, quindi il firmware lo pilota senza cambiare nulla. Il nome dei contatti va verificato col multimetro prima di saldare (VDD e GND per primi). Il display originale non ha LED: la luce del 3310 sta sulla scheda vecchia; sul banco il 2N2222A (GPIO 7) accende quei LED o due LED bianchi. Senza il condensatore su VOUT (1-10 uF verso GND, sulla scheda del telefono c'era) il display resta vuoto."],
   sd: ['Modulo microSD SPI (3,3 V)', '~24 x 32 mm (approssimato), 6 pin', '3,3 V', 'https://www.sdcard.org/downloads/pls/', 'Bus SPI3 separato dal display. I moduli con regolatore AMS1117 vogliono 5 V su VCC: qui si usa un modulo da 3,3 V.'],
   keypad: ["RIUSO · Tastiera ORIGINALE del 3310 (scheda vecchia + lamina a cupole)", "parte bassa della scheda del 3310 con le piste dei 16 tasti (Navi, C, su, giù, 1-9, *, 0, #); 8 fili da 30 AWG fino a una strip 8 pin", "passiva (pull-up interni dell’ESP32)", "https://it.wikipedia.org/wiki/Tastiera_a_matrice", "Si usa la tastiera del tuo 3310: lamina a cupole e gomma sopra la scheda vecchia, che fa da tastiera. I 16 tasti stanno su una matrice: col multimetro (prova continuita' premendo un tasto) si trovano le 4 righe e le 4 colonne, si salda un filo per linea e si scrive l'ordine in KEYMAP di board.py. Il tasto Power e' a parte (GPIO 0)."],
   mic: ['Microfono I2S INMP441 (breakout, x3)', 'scheda tonda ~14 mm (approssimato), capsula 4,72 x 3,76 x 1 mm', '1,8-3,3 V, 1,4 mA', 'https://invensense.tdk.com/products/digital/inmp441/', 'SCK = GPIO 42 e WS = GPIO 46 (in comune con l’amplificatore), SD = GPIO 48, L/R a massa (canale sinistro). L’ESP32 ascolta solo mentre tieni premuto per parlare.'],
   amp: ['Amplificatore I2S MAX98357A (x4) + mini altoparlante 8 ohm 30 mm', 'breakout ~17,8 x 19,3 mm (approssimato); altoparlante 30 mm 0,5 W', '2,5-5,5 V (qui 3,3 V; a 5 V suona più forte)', 'https://www.analog.com/en/products/max98357a.html', 'BCLK = GPIO 42, LRC = GPIO 46, DIN = GPIO 45. GAIN e SD scollegati (9 dB, canali sommati). Fa i bip (BIP = amp in board.py) e la voce di AurI. Senza clock si spegne da solo.'],
   vibra: ['RIUSO · Vibrazione: motorino ORIGINALE del 3310 + 2N2222A + 1N5817', 'motorino 10 x 2,7 mm; 2N2222A TO-92 4,6 x 3,6 mm; R 1 kohm; 1N5817 DO-41', '3 V, ~70 mA (troppi per un GPIO: serve il transistor)', 'https://www.onsemi.com/pdf/datasheet/p2n2222a-d.pdf', 'GPIO 6 -> 1 kohm -> base. Emettitore a GND, collettore al meno del motore, diodo Schottky 1N5817 in antiparallelo (fascia grigia verso il +).'],
   piezo: ['RIUSO · Cicalino ORIGINALE del 3310 + 2N2222A + 1N5817', 'cicalino ~13 mm del 3310 con 2 fili saldati; R 1 kohm; 2N2222A TO-92; 1N5817 DO-41', '3,3 V (troppa corrente per un GPIO: serve il transistor)', 'https://www.onsemi.com/pdf/datasheet/p2n2222a-d.pdf', 'Il cicalino della suoneria del tuo 3310. Di riserva per i bip (BIP = cicalino o entrambi in board.py): la voce di AurI esce dall’altoparlante dell’amplificatore. GPIO 47 -> 1 kohm -> base; e’ una bobina, quindi diodo in antiparallelo come per il motorino.'],
-  bl: ['Retroilluminazione: 2N2222A + R 1 kohm', 'TO-92 4,6 x 3,6 mm; R 1/4 W', 'pochi mA di base, fino a ~80 mA sui LED (quelli della scheda vecchia del 3310 o 2 LED bianchi)', 'https://www.onsemi.com/pdf/datasheet/p2n2222a-d.pdf', 'GPIO 7 (PWM) -> 1 kohm -> base. Emettitore a massa, collettore al pin BL del display: il transistor chiude i LED a massa. Se il tuo modulo accende i LED col pin BL a 3,3 V invece che a massa, il transistor va spostato sul lato alto (si vede subito: luce sempre spenta).'],
+  bl: ['Retroilluminazione: 2N2222A + R 1 kohm', 'TO-92 4,6 x 3,6 mm; R 1/4 W', 'pochi mA di base, fino a ~80 mA sui LED (quelli della scheda vecchia del 3310 o 2 LED bianchi)', 'https://www.onsemi.com/pdf/datasheet/p2n2222a-d.pdf', 'GPIO 7 (PWM) -> 1 kohm -> base. Emettitore a massa, collettore ai catodi dei LED della scheda vecchia del 3310 (il display non ha LED né pin BL): il transistor li chiude a massa; anodi a 3,3 V con 100 ohm. Se sulla scheda vecchia i LED sono già collegati a massa, il transistor va spostato sul lato alto (si vede subito: luce sempre spenta).'],
   extra: ['Pezzi delle fasi dopo (sul tavolo, non collegati)', 'TP4056 USB-C con protezione ~26 x 17 mm; OV2640 + adattatore FPC 24 pin; TCA8418', '-', 'https://www.ti.com/lit/ds/symlink/tca8418.pdf', 'TP4056: serve quando arriva la batteria (fase 2). TCA8418: sposta la tastiera sull’I2C e libera 8 GPIO, così entra la fotocamera OV2640 (firmware con driver camera e pin CAM_PINS ancora da fare).'],
   power: ['Tasto Power (6x6 mm)', '6 x 6 x 5 mm', '-', 'https://en.wikipedia.org/wiki/Push-button', 'In parallelo al BOOT del DevKit su GPIO 0: chiude a GND, sveglia dal deep sleep.'],
   alim: ["Ingresso alimentazione: USB-C oppure caricatore originale 3310", "breakout USB-C ~18 x 12 mm; presa jack DC ~14 x 9 mm; step-down/buck-boost ~22 x 17 mm (valori tipici)", "USB-C: 5 V sul pin 5V del DevKit (il suo regolatore fa i 3,3 V). Caricatore originale: dopo diodo, fusibile e regolatore, mai diretto", "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html", "Niente batteria sul banco. USB-C: basta anche il cavo infilato nel DevKit (zero fili). Caricatore originale 3310: e un alimentatore non stabilizzato, a vuoto da molto piu dei 3,7 V scritti sopra: misuralo col multimetro, poi diodo Schottky + fusibile 500 mA + modulo buck-boost regolato a 5 V verso il pin 5V. Sotto carico (Wi-Fi) puo non bastare: per il banco e meglio la USB-C."],
@@ -216,7 +216,7 @@ function modulo(id, o) {
 
 const lcdPin = modulo('lcd', {
   x: -78, z: 100, w: 43.6, d: 43.1, color: 0x2f6b3a, css: '#2f6b3a', pz: -43.1 / 2 + 2.2,
-  pins: ['RST', 'CE', 'DC', 'DIN', 'CLK', 'VCC', 'BL', 'GND'],
+  pins: ['RST', 'CE', 'DC', 'DIN', 'CLK', 'VCC', 'VOUT', 'GND'],
   draw: (c, w, d) => {
     c.fillStyle = '#c9a33a'; for (let x = 4; x < w - 2; x += 2.54) for (let z = 8; z < d - 2; z += 2.54) { c.beginPath(); c.arc(x, z, 0.45, 0, 7); c.fill(); }
     txt(c, 'basetta + 8 fili 30 AWG', w / 2, d - 2.5, 1.8, '#fff', 0, 'center', false);
@@ -228,6 +228,8 @@ const lcdPin = modulo('lcd', {
   bx(38, 2.4, 34, 0xe9e6dc, 0, 2.6, 2.5, s);
   texPlane(33, 24, 16, (c, w, d) => { c.fillStyle = '#a7b99a'; c.fillRect(0, 0, w, d); txt(c, 'AurI-3310', w / 2, d / 2 - 2, 4.4, '#1d2a1b'); txt(c, 'display ORIGINALE 3310', w / 2, d / 2 + 4, 2, '#2d3a2b', 0, 'center', false); }, 0, 5.02, 1.5, s);
   s.children.slice(n0).forEach(m => { m.userData.segnaposto = true; });
+  // condensatore elettrolitico 1 uF tra VOUT (+) e GND, sulla basetta vicino alla strip
+  cyl(1.6, 5, 0x1d3f8a, (6.5 - 3.5) * P, 2.5, -43.1 / 2 + 7, s); cyl(1.62, 0.6, 0xd8d8d8, (6.5 - 3.5) * P, 7.5, -43.1 / 2 + 7, s);
   for (let i = 0; i < 8; i++) { const x = (i - 3.5) * 2.4; bx(1.2, 0.8, 2, 0xd4b24a, x, 2.6, 18.6, s); leg(V(x, 3.4, 19.4), V((i - 3.5) * P, 3, -43.1 / 2 + 3.6), s, [0xcc3333, 0x333333, 0xe0e0e0, 0x3366cc, 0xe8c341, 0x33aa55, 0xff8a1e, 0x8844cc][i]); }
 }
 
@@ -260,6 +262,8 @@ const ampOut = s => groups.amp.children[0].localToWorld(V(s * 1.8, 2.6 + 6, 19.3
 const keyPin = (() => {
   const g = grp('keypad'), cx = 0, cz = 182;
   // tastiera ORIGINALE del 3310: parte bassa della scheda vecchia con le piste dei tasti e la lamina a cupole
+  // (segnaposto: montaOriginali la rifa' sulla misura vera della gomma originale, con le cupole sotto ogni tasto)
+  const n0 = g.children.length;
   bx(46, 1, 76, 0x1f5a34, cx, TABLE, cz, g);
   texPlane(46, 76, 10, (c, w, d) => {
     c.fillStyle = '#1f5a34'; c.fillRect(0, 0, w, d);
@@ -276,7 +280,9 @@ const keyPin = (() => {
   }, cx, TABLE + 1.02, cz, g);
   // 8 fili sottili saldati sulle piste (4 righe + 4 colonne) fino alla strip
   for (let i = 0; i < 8; i++) leg(V(cx - 14 + i * 4, TABLE + 1.4, cz - 76 / 2 + 2), V(cx + (i - 3.5) * P, TABLE + 1.4, cz - 64 / 2 - 86 + 3), g, [0xcc3333, 0x333333, 0xe0e0e0, 0x3366cc, 0xe8c341, 0x33aa55, 0xff8a1e, 0x8844cc][i]);
+  g.children.slice(n0).forEach(m => { m.userData.segnaposto = true; });
   const pz = cz - 64 / 2 - 86 + 1;
+  g.userData.strip = { cx, pz };
   bx(8 * P, 2.6, 2.6, 0x111, cx, TABLE, pz, g);
   for (let i = 0; i < 8; i++) bx(0.64, 9, 0.64, 0xd4b24a, cx + (i - 3.5) * P, TABLE + 2.6, pz - 1, g);
   texPlane(8 * P, 6, 30, (c, w) => { for (let i = 0; i < 8; i++) txt(c, ['R1', 'R2', 'R3', 'R4', 'C1', 'C2', 'C3', 'C4'][i], (i + 0.5) * P, 3, 1.2, '#fff', -Math.PI / 2); }, cx, TABLE + 0.45, pz + 5, g);
@@ -401,10 +407,11 @@ wire(rail(1, -1, 63), rail(2, -1, 63), COL.k, 14, { esp: '-', comp: 'bb', to: 'b
 const LCD = [['GPIO8', 'RST', COL.p, 'LCD_RES'], ['GPIO10', 'CE', COL.o, 'LCD_SCE'], ['GPIO9', 'DC', COL.w, 'LCD_DC'], ['GPIO11', 'DIN', COL.b, 'LCD_SDIN (MOSI)'], ['GPIO12', 'CLK', COL.y, 'LCD_SCLK']];
 for (const [e, p, c, n] of LCD) wire(espHole(e), lcdPin(p), c, H(), { esp: lab(e), comp: 'lcd', to: 'Display ' + p, note: n });
 wire(rail(1, 1, 22), lcdPin('VCC'), COL.r, 10, { esp: '3V3', comp: 'lcd', to: 'Display VCC', note: 'dalla barra +' });
-// retroilluminazione via 2N2222A: GPIO 7 -> R 1k -> base; collettore -> BL del display; emettitore a massa
+// retroilluminazione via 2N2222A: GPIO 7 -> R 1k -> base; collettore -> catodi dei LED sulla scheda vecchia; emettitore a massa
 wire(espHole('GPIO7'), hole(1, 47, 'e'), COL.pk, H(), { esp: lab('GPIO7'), comp: 'bl', to: 'R 1 kohm -> base 2N2222A', note: 'BACKLIGHT (PWM)' });
 wire(hole(1, 50, 'a'), rail(1, -1, 50), COL.k, 2, { esp: '-', comp: 'bl', to: 'emettitore 2N2222A', note: 'a massa (retroilluminazione)' });
-wire(hole(1, 52, 'a'), lcdPin('BL'), COL.pk, 9, { esp: '-', comp: 'bl', to: 'Display BL', note: 'collettore 2N2222A: chiude i LED a massa' });
+wire(hole(1, 52, 'a'), V(-27, TABLE + 2, 168), COL.pk, 9, { esp: '-', comp: 'bl', to: 'LED − scheda vecchia', note: 'collettore 2N2222A: chiude i LED a massa' });
+wire(rail(1, 1, 30), V(-27, TABLE + 2, 174), COL.r, 8, { esp: '3V3', comp: 'bl', to: 'LED + scheda vecchia', note: '3,3 V con R 100 ohm in serie (se la scheda vecchia non ha già le sue)' });
 wire(rail(1, -1, 15), lcdPin('GND'), COL.k, 9, { esp: 'GND', comp: 'lcd', to: 'Display GND', note: 'dalla barra −' });
 // tastiera
 [15, 16, 17, 18].forEach((gp, i) => wire(espHole('GPIO' + gp), keyPin(i), COL.br, H(), { esp: lab('GPIO' + gp), comp: 'keypad', to: 'Tastiera R' + (i + 1), note: 'KEY_ROWS[' + i + ']' }));
@@ -998,7 +1005,32 @@ async function montaOriginali() {
     s.updateMatrixWorld(true); const bw = new THREE.Box3().setFromObject(w), zs = lcdPin('RST').z; w.position.z += (zs + 4) - bw.min.z;
     lcdOrig = []; disp.traverse(o => { if (o.material && o.material.map && o.material.map.isCanvasTexture) lcdOrig.push(o.material.map); });
   }
-  if (gomma) { const w = sdraia(gomma, groups.keypad, TABLE + 1.1); w.position.set(0, TABLE + 1.1, 182); }
+  if (gomma) {
+    const g = groups.keypad, w = sdraia(gomma, g, TABLE + 1.6); w.position.set(0, TABLE + 1.6, 182);
+    g.updateMatrixWorld(true);
+    // centri dei tasti veri (materiale dei tasti della gomma) e ingombro della gomma
+    const tasti = []; gomma.traverse(o => { if (o.isMesh && o.material && o.material.color && o.material.color.getHex() === 0xbfc4cb) tasti.push(new THREE.Box3().setFromObject(o)); });
+    const bb = new THREE.Box3().setFromObject(w), m = 4;
+    const x0 = bb.min.x - m, x1 = bb.max.x + m, z0 = bb.min.z - m, z1 = bb.max.z + m + 6, W = x1 - x0, D = z1 - z0, X = (x0 + x1) / 2, Z = (z0 + z1) / 2;
+    g.children.filter(o => o.userData.segnaposto).forEach(o => { o.visible = false; });
+    bx(W, 1.6, D, 0x1f5a34, X, TABLE, Z, g);
+    texPlane(W, D, 10, (c) => {
+      c.fillStyle = '#1f5a34'; c.fillRect(0, 0, W, D);
+      c.strokeStyle = 'rgba(217,180,74,.35)'; c.lineWidth = 0.35;     // piste tra le cupole
+      tasti.forEach(t => { const p = t.getCenter(V()); c.beginPath(); c.moveTo(p.x - x0, p.z - z0); c.lineTo(p.x - x0, 2); c.stroke(); });
+      tasti.forEach(t => {
+        const p = t.getCenter(V()), sz = t.getSize(V()), r = Math.min(sz.x, sz.z) / 2;
+        const x = p.x - x0, z = p.z - z0;
+        c.fillStyle = 'rgba(235,235,235,.5)'; c.beginPath(); c.ellipse(x, z, sz.x / 2 + 0.6, sz.z / 2 + 0.6, 0, 0, 7); c.fill();   // cupola della lamina
+        c.strokeStyle = '#d9b44a'; c.lineWidth = 0.7; c.beginPath(); c.arc(x, z, r * 0.8, 0, 7); c.stroke();                        // anello esterno della piazzola
+        c.fillStyle = '#d9b44a'; c.beginPath(); c.arc(x, z, r * 0.35, 0, 7); c.fill();                                              // centro
+      });
+      txt(c, 'tastiera ORIGINALE 3310 (scheda vecchia + lamina a cupole)', W / 2, D - 2.5, 1.9, '#fff', 0, 'center', false);
+    }, X, TABLE + 1.62, Z, g);
+    // 8 fili sottili dal bordo della scheda alla strip R1-R4 C1-C4
+    const { cx, pz } = g.userData.strip;
+    for (let i = 0; i < 8; i++) leg(V(X - 14 + i * 4, TABLE + 1.8, z0 + 1.5), V(cx + (i - 3.5) * P, TABLE + 1.4, pz + 3), g, [0xcc3333, 0x333333, 0xe0e0e0, 0x3366cc, 0xe8c341, 0x33aa55, 0xff8a1e, 0x8844cc][i]);
+  }
 }
 montaOriginali().catch(e => console.warn('pezzi originali non caricati', e));
 async function finito3d(on) {
