@@ -357,7 +357,7 @@ def test_suonerie():
                  '&bpm=140&firma=' + su.sign('LUIGI', 'Prova', note, 140, 'k')), u
     assert type(s.top) is Compositore
     key(hal, s, keys.NAVI)
-    dict(s.top.items)['Di tutti']()
+    dict(s.top.items)['Dal mondo']()
     run(hal, s, 200)
     assert type(s.top).__name__ == 'Tutte' and s.top.items == [('ANNA', 'Valzer', 'c6:4 e6:4 g6:2', 120)]
     shot(hal, '8_suonerie.png')

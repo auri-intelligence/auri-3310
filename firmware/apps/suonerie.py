@@ -194,7 +194,7 @@ def publish(sys, note, bpm):
 
 class Tutte(App):
     """Elenco delle suonerie pubblicate (le piu' recenti prima): Navi apre Ascolta / Usa / Apri."""
-    title = 'Di tutti'
+    title = 'Dal mondo'
 
     def __init__(self, sys, open_in_composer=None):
         super().__init__(sys)
