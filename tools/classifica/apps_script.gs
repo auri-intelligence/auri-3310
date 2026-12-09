@@ -87,10 +87,77 @@ function leggiRegistro(p) {
   return risposta({ righe: righe.map(r => [String(r[0]), r[1], r[2], r[3]]) });
 }
 
+// --- Suonerie di tutti (Compositore): foglio "suonerie" con data, nome, titolo, notazione, bpm.
+// Solo notazione del Compositore, niente dati personali; stessa firma e stesso filtro dei nomi della classifica.
+const MAX_NOTE = 100;
+const TOKEN_OK = /^(-|(c|c#|d|d#|e|f|f#|g|g#|a|a#|b)[4-7]):(1|2|4|8|16|32)\.?$/;
+
+function notaOk(note) {
+  const t = note.split(' ');
+  return note.length <= 800 && t.length >= 1 && t.length <= MAX_NOTE && t.every(x => TOKEN_OK.test(x));
+}
+
+function firmaSuoneria(nome, titolo, note, bpm, firma) {
+  const k = PropertiesService.getScriptProperties().getProperty('SEGNO_CHIAVE') || '';
+  const s = 'suoneria|' + nome + '|' + titolo + '|' + note + '|' + bpm + '|' + k;
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return ('00000000' + h.toString(16)).slice(-8) === String(firma || '');
+}
+
+function foglioSuonerie() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let f = ss.getSheetByName('suonerie');
+  if (!f) { f = ss.insertSheet('suonerie'); f.appendRow(['data', 'nome', 'titolo', 'notazione', 'bpm']); }
+  return f;
+}
+
+function suonerie(p) {
+  const f = foglioSuonerie();
+  const nome = String(p.nome || '').trim();
+  if (nome) {
+    const titolo = String(p.titolo || '').trim();
+    const note = String(p.note || '').trim().replace(/\s+/g, ' ');
+    const bpm = parseInt(p.bpm, 10);
+    const ok = nome.length >= 3 && nome.length <= 10 && /^[A-Za-z0-9][A-Za-z0-9 ._-]*$/.test(nome) &&
+      titolo.length >= 1 && titolo.length <= 12 && /^[A-Za-z0-9][A-Za-z0-9 .,!?'_-]*$/.test(titolo) &&
+      !BAD.some(w => norm(nome).indexOf(norm(w)) >= 0 || norm(titolo).indexOf(norm(w)) >= 0) &&
+      bpm >= 40 && bpm <= 300 && notaOk(note) && firmaSuoneria(nome, titolo, note, bpm, p.firma);
+    if (!ok) return risposta({ errore: 'suoneria' });
+    // una pubblicazione al minuto per nome, al massimo 30 al minuto in tutto
+    if (troppoPresto('su_' + nome.toLowerCase(), 60)) return risposta({ errore: 'presto' });
+    const minuto = 'su_min_' + Math.floor(Date.now() / 60000);
+    const c = CacheService.getScriptCache();
+    const n = parseInt(c.get(minuto) || '0', 10) + 1;
+    c.put(minuto, String(n), 120);
+    if (n > 30) return risposta({ errore: 'presto' });
+    const lock = LockService.getScriptLock();
+    lock.waitLock(5000);
+    try {
+      f.appendRow([new Date(), pulito(nome, 10), pulito(titolo, 12), pulito(note, 800), bpm]);
+      if (f.getLastRow() > 2001) f.deleteRows(2, f.getLastRow() - 2001);   // tiene le ultime 2000
+    } finally {
+      lock.releaseLock();
+    }
+  }
+  const tot = f.getLastRow() - 1;
+  const n = Math.min(30, tot);
+  const righe = n > 0 ? f.getRange(f.getLastRow() - n + 1, 2, n, 4).getValues() : [];
+  // piu' recenti prima; una riga cancellata a mano o rovinata nel foglio non arriva ai telefoni
+  const out = righe.reverse()
+    .map(r => [String(r[0]).replace(/^'/, ''), String(r[1]).replace(/^'/, ''), String(r[2]), parseInt(r[3], 10)])
+    .filter(r => r[0] && r[1] && notaOk(r[2]) && r[3] >= 40 && r[3] <= 300);
+  return risposta({ suonerie: out });
+}
+
 function doGet(e) {
   const p = e.parameter || {};
   if (p.registro) return registro(p);
   if (p.leggi) return leggiRegistro(p);
+  if (p.suonerie) return suonerie(p);
   const gioco = String(p.gioco || '');
   if (GIOCHI.indexOf(gioco) < 0) return risposta({ errore: 'gioco' });
   const foglio = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];

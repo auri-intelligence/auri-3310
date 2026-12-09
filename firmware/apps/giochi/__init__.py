@@ -27,7 +27,11 @@ def menu(sys):
         from apps.snake import Snake
         sys.push(Snake(sys))
     items = [(t('g_' + m), getattr(icone, m), _opener(sys, m, c)) for m, c in GAMES]
+    def pet():
+        from apps.pet import Pet
+        sys.push(Pet(sys))
     items.append((t('snake'), icons.SNAKE, snake))
+    items.append((t('pet'), icons.PET, pet))
     m = IconMenu(sys, items)
     m.kind = 'giochi'
     return m

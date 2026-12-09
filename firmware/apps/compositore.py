@@ -1,7 +1,8 @@
 """Compositore: si scrive una suoneria nota per nota, come sul 3310.
 
 Tasti: 1-7 = do re mi fa sol la si, 0 = pausa, 8 = piu' corta, 9 = piu' lunga, * = ottava, # = diesis,
-C = cancella l'ultima nota, Navi = opzioni (Suona, Brani di Natale, Usa come suoneria, Cancella tutto).
+C = cancella l'ultima nota, Navi = opzioni (Suona, Brani di Natale, Usa come suoneria, Pubblica, Di tutti, Cancella tutto).
+Pubblica e Di tutti (apps/suonerie.py) usano lo stesso servizio della classifica mondiale.
 A schermo le note si leggono come allora: durata + nota + ottava, es. "8e2" = croma, mi, ottava 2.
 I brani di Natale si scrivono da soli una nota alla volta (poi suonano): sono tutti di pubblico dominio.
 """
@@ -56,6 +57,14 @@ class Compositore(App):
     # --- brani che si scrivono da soli ---
     def load(self, i):
         name, s, bpm = XMAS[i]
+        self.toks = []
+        self.queue = tokens(s)
+        self.bpm = bpm
+        self.next = 0
+        self.sys.dirty = True
+
+    def open_song(self, s, bpm):
+        """Una suoneria di qualcun altro si apre qui e si scrive da sola, come i brani di Natale."""
         self.toks = []
         self.queue = tokens(s)
         self.bpm = bpm
@@ -138,10 +147,20 @@ class Compositore(App):
         def clear():
             self.toks = []
 
+        def publish():
+            from apps.suonerie import publish
+            publish(self.sys, song(self.toks), self.bpm)
+
+        def everyone():
+            from apps.suonerie import Tutte
+            self.sys.push(Tutte(self.sys, self.open_song))
+
         return Menu(self.sys, 'Opzioni', [
             ('Suona', run(self.play)),
             ('Brani Natale', xmas),
             ('Usa suoneria', run(use)),
+            ('Pubblica', run(publish)),
+            ('Di tutti', run(everyone)),
             ('Cancella', run(clear)),
         ])
 

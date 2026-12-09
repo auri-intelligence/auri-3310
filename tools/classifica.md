@@ -50,3 +50,12 @@ Configurazione in `config.json`:
 | Chiave esposta | la firma e' solo un primo filtro: si puo' ruotare `scores_key`, e se servisse davvero si passa a una sessione di partita (seme casuale dal server, durata minima plausibile) |
 | Costi | restare nei piani gratuiti: scrivere solo se il punteggio entra in top 10, cache della top 10 per 60 s |
 | Dati personali | solo nickname e punti; nessun identificativo del dispositivo o email |
+
+## Suonerie di tutti (Compositore)
+
+Stesso Apps Script e stesso `scores_url`/`scores_key` della classifica (`tools/classifica/apps_script.gs`, funzione `suonerie`).
+
+- Elenco: `GET scores_url?suonerie=1` -> `{"suonerie": [[nome, titolo, notazione, bpm], ...]}` (ultime 30, le piu' recenti prima)
+- Pubblica: `GET scores_url?suonerie=1&nome=..&titolo=..&note=..&bpm=..&firma=..`, firma = FNV-1a di `suoneria|nome|titolo|note|bpm|SEGNO_CHIAVE`
+- Il server accetta solo notazione del Compositore (`-` o `c..b`, `#` dove esiste, ottava 4-7, durata 1-32, punto), massimo 100 note; nome 3-10 e titolo 1-12 caratteri con il filtro parolacce; una pubblicazione al minuto per nome e 30 al minuto in tutto; foglio `suonerie` (creato da solo) con data, nome, titolo, notazione, bpm, tenute le ultime 2000.
+- Per attivarla: Apps Script del foglio della classifica > incolla il nuovo `apps_script.gs` > Esegui il deployment > Gestisci deployment > modifica (matita) > Versione: Nuova versione > Esegui il deployment. Cosi' l'URL `/exec` resta lo stesso (non serve cambiare `classifica.txt` ne' `config.json`).

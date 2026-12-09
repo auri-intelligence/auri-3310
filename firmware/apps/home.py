@@ -131,9 +131,13 @@ def main_menu(sys):
     def open_info():
         sys.push(TextView(sys, t('info'), 'AurI OS %s\nAurI-3310\n%s' % (VERSION, t('about'))))
 
-    def open_pet():
-        from apps.pet import Pet
-        sys.push(Pet(sys))
+    def open_messaggi():
+        from apps.messaggi import menu
+        sys.push(menu(sys))
+
+    def open_compositore():
+        from apps.compositore import Compositore
+        sys.push(Compositore(sys))
 
     items = [('AurI', icons.AURI, lambda: sys.assistant())]
     # La console Claude esiste solo dove c'e' il bridge: online al suo posto c'e' l'assistente AurI.
@@ -141,15 +145,9 @@ def main_menu(sys):
         items.append((t('claude'), icons.CLAUDE, open_claude))
     items += [
         (t('home'), icons.HOME, open_casa),
-        (t('games'), icons.GAMES, open_giochi), (t('pet'), icons.PET, open_pet),
+        ('Messaggi', icons.MESSAGES, open_messaggi), (t('games'), icons.GAMES, open_giochi),
+        ('Compositore', icons.COMPOSER, open_compositore),
         (t('camera'), icons.CAMERA, open_camera), (t('sensors'), icons.SENSORS, open_sensori), (t('settings'), icons.SETTINGS, open_settings),
         (t('info'), icons.INFO, open_info),
     ]
-    # Natale: i messaggi con disegno (dicembre e prima settimana di gennaio)
-    tm = sys.hal.localtime() if hasattr(sys.hal, 'localtime') else None
-    if tm is None or tm[1] == 12 or (tm[1] == 1 and tm[2] <= 6):
-        def open_auguri():
-            from apps.auguri import Auguri
-            sys.push(Auguri(sys))
-        items.insert(1, ('Auguri', icons.AUGURI, open_auguri))
     return IconMenu(sys, items)

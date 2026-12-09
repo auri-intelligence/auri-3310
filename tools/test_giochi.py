@@ -195,8 +195,8 @@ def test_menu_and_snake():
     run(hal, s, 300)
     shot(hal, '0_menu_giochi.png')
     gm = s.top
-    assert gm.kind == 'giochi' and gm.items[-1][0] == 'Snake'
-    gm.sel = len(gm.items) - 1
+    assert gm.kind == 'giochi' and gm.items[-2][0] == 'Snake' and gm.items[-1][0] == 'AurIpet'
+    gm.sel = len(gm.items) - 2
     key(hal, s, keys.NAVI)
     assert type(s.top).__name__ == 'Snake'
     key(hal, s, '5')
@@ -286,6 +286,93 @@ def test_snake_online():
     shot(hal, '7_snake_mondo.png')
 
 
+def test_messaggi():
+    hal, s = mk()
+    key(hal, s, keys.NAVI, 20)
+    run(hal, s, 300)
+    names = [it[0] for it in s.top.items]
+    assert 'Messaggi' in names and 'Compositore' in names and 'Auguri' not in names, names
+    s.top.sel = names.index('Messaggi')
+    key(hal, s, keys.NAVI)
+    run(hal, s, 300)
+    key(hal, s, keys.NAVI)                       # Scrivi messaggi
+    for grp in ('44', '444', '0', '2'):                # "Hi a"
+        for k in grp:
+            key(hal, s, k)
+        run(hal, s, 1000)
+    assert s.top.mt.text == 'Hi a', s.top.mt.text
+    shot(hal, '9_messaggi.png')
+    key(hal, s, keys.NAVI)                       # Opzioni > Invia
+    key(hal, s, keys.NAVI)
+    for k in '333':
+        key(hal, s, k)
+    key(hal, s, keys.NAVI)
+    run(hal, s, 2500)
+    assert type(s.top).__name__ == 'TextView', type(s.top).__name__
+    assert hal.load('messaggi', None)['inviati'][0] == ['333', 'Hi a']
+
+
+def test_suonerie():
+    from apps import suonerie as su
+    from apps.compositore import Compositore
+    assert su.legal('e6:8 d#6:4. -:16 c7:32') and not su.legal('h6:8') and not su.legal('e6:3') and not su.legal('e#6:8')
+    assert not su.legal('') and not su.legal(' '.join(['c6:8'] * 101)) and not su.legal('c6:8 =HYPERLINK(1)')
+    assert su.name_ok('Luigi') and not su.name_ok('Merd4') and not su.name_ok('ab') and not su.name_ok('L\xe0')
+    assert su.title_ok("Ciao 2!") and not su.title_ok('') and not su.title_ok('=1+1') and not su.title_ok('x' * 13)
+    # senza servizio: nessuna richiesta, messaggio gentile
+    hal, s = mk()
+    c = Compositore(s)
+    s.push(c)
+    for k in '135':
+        key(hal, s, k)
+    su.publish(s, 'c6:8 e6:8 g6:8', 140)
+    assert type(s.top) is Compositore and not hal.sent
+    # con il servizio: nome, titolo, conferma, invio firmato; poi l'elenco di tutti
+    cfg = {'bridge_url': '', 'scores_url': 'https://example.invalid/score', 'scores_key': 'k'}
+    hal, s = mk(cfg)
+    pubs = [['ANNA', 'Valzer', 'c6:4 e6:4 g6:2', 120], ['BAD', 'x', 'zz:8', 120]]
+
+    def req(method, url, body=None, token=None):
+        hal.sent.append((method, url, body))
+        return {'suonerie': pubs}
+    hal.request = req
+    c = Compositore(s)
+    s.push(c)
+    for k in '135':
+        key(hal, s, k)
+    key(hal, s, keys.NAVI)
+    assert type(s.top).__name__ == 'Menu' and any(i[0] == 'Pubblica' for i in s.top.items)
+    dict(s.top.items)['Pubblica']()
+    assert type(s.top).__name__ == 'Testo'
+    s.top.mt.text = 'LUIGI'
+    key(hal, s, keys.NAVI)
+    s.top.mt.text = 'Prova'
+    key(hal, s, keys.NAVI)
+    assert type(s.top).__name__ == 'Menu' and s.top.title == 'Pubblicare?' and not hal.sent
+    key(hal, s, keys.NAVI)
+    run(hal, s, 200)
+    note = 'c6:8 e6:8 g6:8'
+    m, u, b = hal.sent[0]
+    assert u == ('https://example.invalid/score?suonerie=1&nome=LUIGI&titolo=Prova&note=' + cl.quote(note) +
+                 '&bpm=140&firma=' + su.sign('LUIGI', 'Prova', note, 140, 'k')), u
+    assert type(s.top) is Compositore
+    key(hal, s, keys.NAVI)
+    dict(s.top.items)['Di tutti']()
+    run(hal, s, 200)
+    assert type(s.top).__name__ == 'Tutte' and s.top.items == [('ANNA', 'Valzer', 'c6:4 e6:4 g6:2', 120)]
+    shot(hal, '8_suonerie.png')
+    key(hal, s, keys.NAVI)
+    dict(s.top.items)['Usa suoneria']()
+    assert s.settings['my_tune'] == 'c6:4 e6:4 g6:2' and s.settings['my_bpm'] == 120
+    # rete giu': messaggio, niente crash
+    def down(*a, **k):
+        raise OSError('rete')
+    hal.request = down
+    s.push(su.Tutte(s))
+    run(hal, s, 200)
+    assert type(s.top).__name__ == 'Tutte' and s.top.msg == 'Rete non disponibile'
+
+
 def sheet():
     from PIL import Image
     fs = sorted(f for f in os.listdir(OUT) if f.endswith('.png') and f != 'foglio.png')
@@ -364,6 +451,10 @@ if __name__ == '__main__':
     print('classifica online (finta) + filtro ok')
     test_snake_online()
     print('snake in classifica mondiale (finta) ok')
+    test_messaggi()
+    print('messaggi col T9 ok')
+    test_suonerie()
+    print('suonerie di tutti (finte) ok')
     test_eroe()
     print('3310 eroe in Tetri, Break, Crush + icone ok')
     for mod, cls in GAMES:
