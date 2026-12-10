@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Suonerie 3310 — la libreria monofonica che costruiamo insieme</title>
+<meta name="description" content="Ascolta, vota e componi suonerie monofoniche in stile Nokia 3310. Ogni suoneria è validata da 5 voti concordi.">
+<meta property="og:title" content="Suonerie 3310 — componi, vota, entra in classifica">
+<meta property="og:description" content="La libreria monofonica costruita dalla comunità. Brano del mese e classifica compositori.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<style>
+:root{--lcd:#9bbf6a;--lcd2:#8aaf5b;--px:#1c2a10;--body:#1d3557;--body2:#14263f;--key:#dfe6ee;--acc:#ffd23f}
+*{box-sizing:border-box}
+html,body{margin:0;background:radial-gradient(circle at 50% 0,#2b4c7a,#0b1626 70%);color:#eef;font-family:VT323,monospace;font-size:22px;min-height:100%}
+a{color:inherit}
+.top{text-align:center;padding:22px 12px 6px}
+.top h1{font-family:'Press Start 2P',monospace;font-size:clamp(16px,4.4vw,30px);margin:0;line-height:1.4;letter-spacing:1px;color:var(--acc);text-shadow:3px 3px 0 #000}
+.top p{margin:8px 0 0;opacity:.85}
+.contatore{font-family:'Press Start 2P',monospace;font-size:clamp(22px,7vw,46px);color:#fff;text-shadow:4px 4px 0 #000;margin:12px 0 0}
+.contatore small{display:block;font-size:11px;opacity:.7;margin-top:6px;font-family:VT323;font-size:20px}
+.telefono{max-width:460px;margin:18px auto 40px;background:linear-gradient(160deg,var(--body),var(--body2));border-radius:60px 60px 90px 90px;padding:30px 26px 34px;box-shadow:0 30px 60px #0008, inset 0 2px 0 #fff3, inset 0 -6px 12px #0006}
+.marchio{text-align:center;font-family:'Press Start 2P';font-size:12px;letter-spacing:4px;color:#cdd8e8;margin-bottom:12px}
+.lcd{background:linear-gradient(var(--lcd),var(--lcd2));color:var(--px);border-radius:14px;padding:12px 14px;min-height:380px;box-shadow:inset 0 0 0 6px #0b141e, inset 0 0 18px #0005;position:relative;overflow:hidden}
+.lcd:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,#0000 0 2px,#0001 2px 3px);pointer-events:none}
+.barra{display:flex;justify-content:space-between;font-size:18px;border-bottom:2px solid var(--px);padding-bottom:3px;margin-bottom:8px}
+.titolo-sez{font-family:'Press Start 2P';font-size:12px;text-align:center;margin:4px 0 10px}
+.lista{max-height:420px;overflow:auto}
+.riga{display:flex;align-items:center;gap:8px;padding:5px 6px;border-bottom:1px dashed #1c2a1055;cursor:pointer}
+.riga:hover,.riga.sel{background:var(--px);color:var(--lcd)}
+.riga .n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.riga .s{font-size:17px}
+.bollo{font-size:15px;border:2px solid currentColor;padding:0 4px;border-radius:3px;white-space:nowrap}
+.grande{font-family:'Press Start 2P';font-size:14px;line-height:1.6;text-align:center;margin:10px 0}
+.autore{text-align:center;font-size:20px;opacity:.85}
+.prog{height:10px;border:2px solid var(--px);margin:10px 0}
+.prog i{display:block;height:100%;width:0;background:var(--px)}
+.tasti-voto{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
+button{font-family:VT323,monospace;font-size:21px;cursor:pointer}
+.lcd button{background:var(--px);color:var(--lcd);border:0;border-radius:6px;padding:7px 4px}
+.lcd button.chiaro{background:transparent;color:var(--px);border:2px solid var(--px)}
+.lcd button:active{transform:translateY(1px)}
+.menu{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:20px}
+.menu button{background:var(--key);color:#122;border:0;border-radius:16px 16px 22px 22px;padding:12px 2px;box-shadow:0 4px 0 #8a97a8;font-size:20px}
+.menu button.on{background:var(--acc);box-shadow:0 4px 0 #a8861a}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(120px);background:var(--px);color:var(--lcd);font-family:'Press Start 2P';font-size:12px;padding:12px 16px;border-radius:8px;transition:.25s;z-index:9}
+.toast.vis{transform:translateX(-50%)}
+.kb{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:6px 0}
+.kb button{padding:8px 0}
+.opz{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0;font-size:19px}
+.lcd input,.lcd select,.lcd textarea{font-family:VT323;font-size:20px;background:#c9e39c;color:var(--px);border:2px solid var(--px);border-radius:4px;padding:3px 6px;width:100%}
+.lcd select{width:auto}
+.lcd textarea{height:70px;resize:vertical}
+.mese{border:3px double var(--px);padding:8px;text-align:center;margin-bottom:10px}
+.info{max-width:760px;margin:0 auto 50px;padding:0 18px;line-height:1.25}
+.info h2{font-family:'Press Start 2P';font-size:15px;color:var(--acc)}
+.cond{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px 0}
+.cond a{background:var(--acc);color:#122;text-decoration:none;padding:8px 14px;border-radius:30px;font-family:'Press Start 2P';font-size:11px}
+.nascosto{display:none}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>SUONERIE 3310</h1>
+  <p>La libreria monofonica che costruiamo insieme. Ascolta, vota, componi.</p>
+  <p><a href="index.html" style="color:#ffd23f">← Torna al Nokia 3310 in 3D</a></p>
+  <div class="contatore"><span id="cont">0</span><small><span id="contVal">0</span> validate · <span id="contUt">0</span> votanti</small></div>
+</header>
+
+<div class="telefono">
+  <div class="marchio">AURI&nbsp;3310</div>
+  <div class="lcd">
+    <div class="barra"><span id="sez">Libreria</span><span id="mod">▮▮▮</span></div>
+
+    <!-- LIBRERIA -->
+    <section id="v-lib">
+      <input id="cerca" placeholder="Cerca titolo o autore…">
+      <div class="opz"><select id="filtro"><option value="">Tutte</option><option value="pd">Classici liberi</option><option value="originale">Originali della comunità</option><option value="validata">Solo validate ✓</option><option value="voto">Da votare</option></select></div>
+      <div class="lista" id="lista"></div>
+    </section>
+
+    <!-- SCHEDA / VOTO -->
+    <section id="v-voto" class="nascosto">
+      <div class="grande" id="vTit">—</div>
+      <div class="autore" id="vAut"></div>
+      <div class="autore" id="vStato"></div>
+      <div class="prog"><i id="pg"></i></div>
+      <div class="tasti-voto">
+        <button id="bPlay">▶ Suona</button><button class="chiaro" id="bCond">Condividi</button><button class="chiaro" id="bProssimo">Prossimo ⏭</button>
+      </div>
+      <div class="tasti-voto" id="tv"></div>
+      <p style="font-size:17px;margin:8px 0 0;text-align:center">Tastiera: ← ↑ → voto · ↓ salta · spazio segnala · invio riascolta</p>
+    </section>
+
+    <!-- CLASSIFICA -->
+    <section id="v-cla" class="nascosto">
+      <div class="mese" id="mese"></div>
+      <div class="titolo-sez">TOP SUONERIE</div>
+      <div class="lista" id="top" style="max-height:200px"></div>
+      <div class="titolo-sez" style="margin-top:12px">TOP COMPOSITORI</div>
+      <div class="lista" id="comp" style="max-height:140px"></div>
+    </section>
+
+    <!-- COMPONI -->
+    <section id="v-comp" class="nascosto">
+      <div class="opz">Ottava <select id="ott"><option>5</option><option selected>6</option><option>7</option></select>
+        Durata <select id="dur"><option value="1">1</option><option value="2">1/2</option><option value="4">1/4</option><option value="8" selected>1/8</option><option value="16">1/16</option><option value="32">1/32</option></select>
+        <label><input type="checkbox" id="punto" style="width:auto"> puntata</label></div>
+      <div class="kb" id="kb"></div>
+      <div class="opz"><button id="kP" class="chiaro">Pausa</button><button id="kC" class="chiaro">⌫ Cancella</button><button id="kS">▶ Suona</button></div>
+      <textarea id="note" placeholder="es. e6:8 d6:8 c6:4 …"></textarea>
+      <div class="opz">Tempo <input id="bpm" type="number" value="140" min="40" max="300" style="width:80px"> bpm</div>
+      <input id="cTit" placeholder="Titolo (max 12)" maxlength="12">
+      <input id="cAut" placeholder="Il tuo nome (3-10)" maxlength="10" style="margin-top:6px">
+      <div class="opz"><label><input type="checkbox" id="dichiaro" style="width:auto"> Dichiaro che è una mia composizione originale o di pubblico dominio, e non copia brani protetti.</label></div>
+      <button id="invia" style="width:100%;margin-top:6px">Invia alla votazione</button>
+    </section>
+  </div>
+  <nav class="menu">
+    <button data-v="lib" class="on">Libreria</button><button data-v="voto">Vota</button><button data-v="cla">Classifica</button><button data-v="comp">Componi</button>
+  </nav>
+</div>
+
+<section class="info">
+  <h2>Come funziona</h2>
+  <p>▸ <b>Vota:</b> ascolta una suoneria e dì se è giusta, quasi giusta o sbagliata (o, per le composizioni originali, se ti piace). Una suoneria è <b>validata ✓</b> quando ha almeno <b>5 voti concordi</b> e almeno l'80% dei votanti è d'accordo: un voto sbagliato per errore non la affossa. "Non la conosco" non conta.</p>
+  <p>▸ <b>Componi:</b> scrivi la tua suoneria con la tastiera del 3310 e mandala in votazione. Ogni mese la composizione con più voti diventa il <b>Brano del mese</b> e finisce sul nostro 3310 nel video.</p>
+  <p>▸ <b>Anche dal telefono:</b> nel 3310 3D, Compositore → Opzioni → Pubblica. Le suonerie pubblicate dal telefono arrivano qui in votazione.</p>
+  <p>▸ <b>Regole:</b> solo composizioni originali o brani di pubblico dominio (classica, canti popolari). Niente copie di canzoni protette: si possono segnalare e vengono rimosse.</p>
+  <div class="cond"><a href="#" id="share">Condividi il sito</a></div>
+</section>
+
+<div class="toast" id="toast"></div>
+
+<script src="suonerie-brani.js"></script>
+<script>
+'use strict';
+let API_URL = '';
+const VOTI_PER_VALIDARE = 5, ACCORDO_MINIMO = 0.8, MAX_NOTE = 100;
+const $ = s => document.querySelector(s);
+const UT = localStorage.u3310 || (localStorage.u3310 = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(36).padStart(2, '0')).join('').slice(0, 20));
+let stato = { voti: {}, mese: {}, brani: [], utenti: 0 };
+let miei = JSON.parse(localStorage.miei3310 || '{}');
+let tutti = [], corrente = null, coda = [];
+
+function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('vis'); clearTimeout(toast.h); toast.h = setTimeout(() => e.classList.remove('vis'), 1600); }
+
+// ---------- audio: onda quadra come il cicalino ----------
+const N = { c: 0, 'c#': 1, d: 2, 'd#': 3, e: 4, f: 5, 'f#': 6, g: 7, 'g#': 8, a: 9, 'a#': 10, b: 11 };
+let ctx, fine = 0, timerPg;
+function suona(note, bpm, onEnd) {
+  ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); ctx.resume();
+  ferma();
+  const intera = 240 / bpm; let t = ctx.currentTime + .05; const t0 = t;
+  for (const tok of note.trim().split(/\s+/)) {
+    const [n, d] = tok.split(':'); if (!d) continue;
+    let dur = intera / parseInt(d); if (d.endsWith('.')) dur *= 1.5;
+    if (n !== '-') {
+      const m = n.match(/^([a-g]#?)(\d)$/); if (!m) continue;
+      const f = 440 * 2 ** ((N[m[1]] + 12 * (m[2] - 4) - 9) / 12);
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'square'; o.frequency.value = f; g.gain.value = .08;
+      o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + dur * .92); suona.osc.push(o);
+    }
+    t += dur;
+  }
+  fine = t; const tot = t - t0;
+  timerPg = setInterval(() => { const p = Math.min(1, (ctx.currentTime - t0) / tot); $('#pg').style.width = p * 100 + '%'; if (p >= 1) { clearInterval(timerPg); onEnd && onEnd(); } }, 50);
+}
+suona.osc = [];
+function ferma() { suona.osc.forEach(o => { try { o.stop(); } catch (e) {} }); suona.osc = []; clearInterval(timerPg); }
+
+// ---------- dati ----------
+// stesso servizio Google Sheet della classifica mondiale: solo GET semplici (Apps Script non gestisce il preflight)
+async function api(q) {
+  if (!API_URL) return { ok: true };
+  try { return await (await fetch(API_URL + '?' + new URLSearchParams(q))).json(); } catch (e) { return { errore: 'rete' }; }
+}
+function firma(nome, titolo, note, bpm) {   // FNV-1a come il telefono (scores_key pubblica = vuota)
+  let h = 2166136261; const s = 'suoneria|' + nome + '|' + titolo + '|' + note + '|' + bpm + '|';
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  return ('00000000' + h.toString(16)).slice(-8);
+}
+async function carica() {
+  if (!carica.url) { carica.url = 1; try { const t = (await (await fetch('classifica.txt', { cache: 'no-store' })).text()).trim(); if (t.startsWith('https://')) API_URL = t; } catch (e) {} $('#mod').textContent = API_URL ? '● online' : '○ prova'; }
+  if (API_URL) {
+    const [s, l] = await Promise.all([api({ stato: 1 }), api({ suonerie: 1, tutte: 1 })]);
+    if (s.errore || l.errore) toast('Server non raggiungibile');
+    stato.voti = s.voti || {}; stato.mese = s.mese || {}; stato.utenti = s.utenti || 0;
+    stato.brani = (l.suonerie || []).map(([id, nome, titolo, note, bpm]) => ({ id, titolo, autore: nome, tipo: 'originale', bpm, note }));
+  }
+  else { const v = {}; for (const [b, x] of Object.entries(miei)) { v[b] = [0, 0, 0, 0, 0, 0]; v[b][x] = 1; } stato.voti = v; stato.brani = JSON.parse(localStorage.loc3310 || '[]'); stato.utenti = 1; }
+  tutti = BRANI_BASE.map(([id, titolo, autore, anno, bpm, note]) => ({ id, titolo, autore, anno, bpm, note, tipo: 'pd', base: 1 }))
+    .concat((stato.brani || []).map(b => Object.assign({}, b)));
+  tutti.forEach(b => b.v = stato.voti[b.id] || [0, 0, 0, 0, 0, 0]);
+  $('#cont').textContent = tutti.length.toLocaleString('it');
+  $('#contVal').textContent = tutti.filter(b => esito(b).ok).length;
+  $('#contUt').textContent = stato.utenti || 0;
+  disegnaLista(); disegnaClassifica();
+}
+
+// consenso: almeno 5 voti concordi e 80% di accordo; "non la conosco" (4) escluso
+function esito(b) {
+  const v = b.v, tot = v[1] + v[2] + v[3] + v[5];
+  let best = 1; for (const k of [2, 3, 5]) if (v[k] > v[best]) best = k;
+  const ok = v[best] >= VOTI_PER_VALIDARE && v[best] / tot >= ACCORDO_MINIMO;
+  if (ok && best === 1) return { ok: 1, txt: '✓ validata' };
+  if (ok && best === 3) return { txt: '✗ da rifare' };
+  if (v[5] >= 3) return { txt: '? in revisione' };
+  return { txt: Math.min(v[best], VOTI_PER_VALIDARE) + '/' + VOTI_PER_VALIDARE };
+}
+const ETICHETTE = {
+  pd: [[1, '← Giusta'], [2, '↑ Quasi'], [3, '→ Sbagliata'], [4, '↓ Non la conosco'], [5, '␣ Titolo errato']],
+  originale: [[1, '← Bella!'], [2, '↑ Carina'], [3, '→ Non mi piace'], [4, '↓ Salta'], [5, '␣ È una copia']],
+};
+
+// ---------- viste ----------
+function vista(v) {
+  document.querySelectorAll('section[id^=v-]').forEach(s => s.classList.add('nascosto'));
+  $('#v-' + v).classList.remove('nascosto');
+  document.querySelectorAll('.menu button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  $('#sez').textContent = { lib: 'Libreria', voto: 'Vota', cla: 'Classifica', comp: 'Componi' }[v];
+  if (v === 'voto' && !corrente) prossimo();
+}
+function disegnaLista() {
+  const q = $('#cerca').value.toLowerCase(), f = $('#filtro').value;
+  const L = tutti.filter(b => (b.titolo + ' ' + b.autore).toLowerCase().includes(q))
+    .filter(b => !f || (f === 'validata' ? esito(b).ok : f === 'voto' ? !esito(b).ok : b.tipo === f));
+  $('#lista').innerHTML = L.map(b => `<div class="riga" data-id="${b.id}"><span class="n">${esc(b.titolo)} <span style="opacity:.7">· ${esc(b.autore)}</span></span><span class="bollo">${esito(b).txt}</span></div>`).join('') || '<p>Nessun brano.</p>';
+}
+function disegnaClassifica() {
+  const piace = b => b.v[1] * 2 + b.v[2] - b.v[3];
+  const comunita = tutti.filter(b => !b.base);
+  const m = Object.entries(stato.mese || {}).filter(([id]) => comunita.some(b => b.id === id)).sort((a, b) => b[1] - a[1])[0];
+  const bm = m && tutti.find(b => b.id === m[0]);
+  const nomeMese = new Date().toLocaleString('it', { month: 'long' }).toUpperCase();
+  $('#mese').innerHTML = `<div class="titolo-sez">★ BRANO DI ${nomeMese} ★</div>` + (bm ? `<div class="riga" data-id="${bm.id}"><span class="n">${esc(bm.titolo)} · ${esc(bm.autore)}</span><span class="bollo">${m[1]} ♥</span></div>` : '<p style="margin:4px">Ancora nessuno: componi il primo e conquista il mese!</p>');
+  $('#top').innerHTML = tutti.slice().sort((a, b) => piace(b) - piace(a)).slice(0, 20).map((b, i) => `<div class="riga" data-id="${b.id}"><span class="s">${i + 1}.</span><span class="n">${esc(b.titolo)}</span><span class="bollo">${b.v[1]} ♥</span></div>`).join('');
+  const c = {}; comunita.forEach(b => c[b.autore] = (c[b.autore] || 0) + piace(b));
+  $('#comp').innerHTML = Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([a, p], i) => `<div class="riga"><span class="s">${i + 1}.</span><span class="n">${esc(a)}</span><span class="bollo">${p} pt</span></div>`).join('') || '<p style="margin:4px">La classifica ti aspetta.</p>';
+}
+function apri(b, play = true) {
+  corrente = b; vista('voto');
+  $('#vTit').textContent = b.titolo;
+  $('#vAut').textContent = b.autore + (b.anno ? ' · ' + b.anno : '') + (b.tipo === 'originale' ? ' · originale' : '');
+  $('#vStato').textContent = esito(b).txt + (miei[b.id] ? ' · hai votato' : '');
+  $('#tv').innerHTML = ETICHETTE[b.tipo === 'originale' ? 'originale' : 'pd'].map(([k, t]) => `<button data-voto="${k}" class="${k > 3 ? 'chiaro' : ''}">${t}</button>`).join('');
+  history.replaceState(null, '', '#b=' + b.id);
+  if (play) suona(b.note, b.bpm);
+}
+function prossimo() {
+  const da = tutti.filter(b => !miei[b.id] && !esito(b).ok);
+  // prima quelli più vicini alla validazione, così si chiudono in fretta
+  da.sort((a, b) => Math.max(...b.v.slice(1)) - Math.max(...a.v.slice(1)));
+  const b = da[0] || tutti[Math.floor(Math.random() * tutti.length)];
+  if (!da.length) toast('Hai votato tutto! Grazie ♥');
+  apri(b);
+}
+async function vota(k) {
+  if (!corrente) return;
+  const b = corrente;
+  if (miei[b.id]) b.v[miei[b.id]]--;
+  miei[b.id] = k; b.v[k]++; localStorage.miei3310 = JSON.stringify(miei);
+  toast({ 1: '♥ Voto registrato', 2: '~ Quasi!', 3: '✗ Annotato', 4: '⏭ Saltata', 5: '⚑ Segnalata' }[k]);
+  api({ voto: 1, utente: UT, brano: b.id, v: k });
+  setTimeout(prossimo, 450);
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+// ---------- compositore ----------
+const NOMI = [['c', 'Do'], ['d', 'Re'], ['e', 'Mi'], ['f', 'Fa'], ['g', 'Sol'], ['a', 'La'], ['b', 'Si']];
+$('#kb').innerHTML = NOMI.map(([n, t]) => `<button data-n="${n}">${t}</button>`).join('') +
+  NOMI.map(([n, t]) => 'cdfga'.includes(n) ? `<button class="chiaro" data-n="${n}#">${t}#</button>` : '<span></span>').join('');
+function aggiungi(n) {
+  const d = $('#dur').value + ($('#punto').checked ? '.' : '');
+  const tok = n === '-' ? '-:' + d : n + $('#ott').value + ':' + d;
+  $('#note').value = ($('#note').value.trim() + ' ' + tok).trim();
+  if (n !== '-') suona(tok, +$('#bpm').value);
+}
+$('#kb').onclick = e => { const n = e.target.dataset.n; if (n) aggiungi(n); };
+$('#kP').onclick = () => aggiungi('-');
+$('#kC').onclick = () => { $('#note').value = $('#note').value.trim().split(/\s+/).slice(0, -1).join(' '); };
+$('#kS').onclick = () => suona($('#note').value, +$('#bpm').value);
+$('#invia').onclick = async () => {
+  const note = $('#note').value.trim(), tok = note.split(/\s+/);
+  if (tok.length < 4) return toast('Scrivi almeno 4 note');
+  if (tok.length > MAX_NOTE) return toast('Massimo ' + MAX_NOTE + ' note');
+  if (!tok.every(t => /^(-|[a-g]#?[4-7]):(1|2|4|8|16|32)\.?$/.test(t))) return toast('Note non valide');
+  const tt = $('#cTit').value.trim(), nm = $('#cAut').value.trim();
+  if (!/^[A-Za-z0-9][A-Za-z0-9 .,!?'_-]{0,11}$/.test(tt)) return toast('Titolo: 1-12 lettere o cifre');
+  if (!/^[A-Za-z0-9][A-Za-z0-9 ._-]{2,9}$/.test(nm)) return toast('Nome: 3-10 lettere o cifre');
+  if (!$('#dichiaro').checked) return toast('Spunta la dichiarazione');
+  const bpm = Math.max(40, Math.min(300, +$('#bpm').value || 120));
+  const r = await api({ suonerie: 1, nome: nm, titolo: tt, note: tok.join(' '), bpm, firma: firma(nm, tt, tok.join(' '), bpm) });
+  if (r.errore) return toast({ presto: 'Aspetta un minuto e riprova', suoneria: 'Nome o titolo non accettati' }[r.errore] || 'Errore, riprova');
+  if (!API_URL) { const L = JSON.parse(localStorage.loc3310 || '[]'); L.push({ id: 'c' + Date.now().toString(36), titolo: tt, autore: nm, tipo: 'originale', bpm, note }); localStorage.loc3310 = JSON.stringify(L); }
+  toast('Inviata! Ora tocca ai voti ♥'); $('#note').value = ''; $('#cTit').value = ''; await carica();
+};
+
+// ---------- eventi ----------
+document.querySelector('.menu').onclick = e => { const v = e.target.dataset.v; if (v) vista(v); };
+document.addEventListener('click', e => {
+  const r = e.target.closest('.riga[data-id]'); if (r) apri(tutti.find(b => b.id === r.dataset.id));
+  const v = e.target.dataset.voto; if (v) vota(+v);
+});
+$('#cerca').oninput = disegnaLista; $('#filtro').onchange = disegnaLista;
+$('#bPlay').onclick = () => corrente && suona(corrente.note, corrente.bpm);
+$('#bProssimo').onclick = prossimo;
+async function condividi(url, testo) {
+  if (navigator.share) { try { await navigator.share({ title: 'Suonerie 3310', text: testo, url }); return; } catch (e) { return; } }
+  await navigator.clipboard.writeText(url); toast('Link copiato!');
+}
+$('#bCond').onclick = () => corrente && condividi(location.href.split('#')[0] + '#b=' + corrente.id, '♪ ' + corrente.titolo + ' sul 3310: votala anche tu!');
+$('#share').onclick = e => { e.preventDefault(); condividi(location.href.split('#')[0], 'Componi e vota suonerie 3310!'); };
+document.addEventListener('keydown', e => {
+  if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || $('#v-voto').classList.contains('nascosto')) return;
+  const k = { ArrowLeft: 1, ArrowUp: 2, ArrowRight: 3, ArrowDown: 4, ' ': 5 }[e.key];
+  if (k) { e.preventDefault(); vota(k); } else if (e.key === 'Enter' && corrente) suona(corrente.note, corrente.bpm);
+});
+
+carica().then(() => { const m = location.hash.match(/b=([\w-]+)/); const b = m && tutti.find(x => x.id === m[1]); if (b) apri(b, false); });
+setInterval(() => API_URL && carica(), 60000);
+</script>
+</body>
+</html>

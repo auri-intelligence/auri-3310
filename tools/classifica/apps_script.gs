@@ -153,8 +153,72 @@ function suonerie(p) {
   return risposta({ suonerie: out });
 }
 
+// --- Votazioni delle suonerie (pagina suonerie.html del sito): foglio "voti" con l'ultimo voto di ogni
+// visitatore su ogni brano. 1 giusta/bella, 2 quasi, 3 sbagliata/non piace, 4 non la conosco, 5 titolo errato/copia.
+// Un brano e' validato dalla pagina con almeno 5 voti concordi e l'80% di accordo (il 4 non conta).
+function idSuoneria(data) { return 's' + new Date(data).getTime().toString(36); }
+
+function foglioVoti() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let f = ss.getSheetByName('voti');
+  if (!f) { f = ss.insertSheet('voti'); f.appendRow(['data', 'utente', 'brano', 'voto']); }
+  return f;
+}
+
+function voto(p) {
+  const u = String(p.utente || ''), b = String(p.brano || ''), v = parseInt(p.v, 10);
+  if (!/^[a-z0-9]{12,40}$/.test(u) || !/^[A-Za-z0-9_-]{1,40}$/.test(b) || !(v >= 1 && v <= 5)) return risposta({ errore: 'voto' });
+  if (troppoPresto('vo_' + u, 1)) return risposta({ errore: 'presto' });
+  const lock = LockService.getScriptLock();
+  lock.waitLock(5000);
+  try {
+    const f = foglioVoti();
+    const righe = f.getLastRow() > 1 ? f.getRange(2, 2, f.getLastRow() - 1, 2).getValues() : [];
+    let i = righe.findIndex(r => r[0] === u && r[1] === b);
+    if (i < 0) f.appendRow([new Date(), u, b, v]);
+    else f.getRange(i + 2, 1, 1, 4).setValues([[new Date(), u, b, v]]);
+  } finally {
+    lock.releaseLock();
+  }
+  CacheService.getScriptCache().remove('stato_voti');
+  return risposta({ ok: true });
+}
+
+function statoVoti() {
+  const c = CacheService.getScriptCache();
+  const tenuto = c.get('stato_voti');
+  if (tenuto) return ContentService.createTextOutput(tenuto).setMimeType(ContentService.MimeType.JSON);
+  const f = foglioVoti();
+  const righe = f.getLastRow() > 1 ? f.getRange(2, 1, f.getLastRow() - 1, 4).getValues() : [];
+  const ora = new Date(), inizio = new Date(ora.getFullYear(), ora.getMonth(), 1);
+  const voti = {}, mese = {}, utenti = {};
+  righe.forEach(r => {
+    const b = r[2], v = parseInt(r[3], 10);
+    if (!(v >= 1 && v <= 5)) return;
+    utenti[r[1]] = 1;
+    (voti[b] = voti[b] || [0, 0, 0, 0, 0, 0])[v]++;
+    if (v === 1 && new Date(r[0]) >= inizio) mese[b] = (mese[b] || 0) + 1;
+  });
+  const out = JSON.stringify({ voti: voti, mese: mese, utenti: Object.keys(utenti).length });
+  c.put('stato_voti', out, 30);
+  return ContentService.createTextOutput(out).setMimeType(ContentService.MimeType.JSON);
+}
+
+// Tutte le suonerie pubblicate con un id stabile (la data), per la pagina del sito.
+function suonerieTutte() {
+  const f = foglioSuonerie();
+  const n = f.getLastRow() - 1;
+  const righe = n > 0 ? f.getRange(2, 1, n, 5).getValues() : [];
+  return risposta({ suonerie: righe
+    .map(r => [idSuoneria(r[0]), String(r[1]).replace(/^'/, ''), String(r[2]).replace(/^'/, ''), String(r[3]), parseInt(r[4], 10), new Date(r[0]).getTime()])
+    .filter(r => r[1] && r[2] && notaOk(r[3]) && r[4] >= 40 && r[4] <= 300).reverse() });
+}
+
 function doGet(e) {
   const p = e.parameter || {};
+  if (p.voto) return voto(p);
+  if (p.stato) return statoVoti();
+  if (p.suonerie && p.tutte && !p.nome) return suonerieTutte();
   if (p.registro) return registro(p);
   if (p.leggi) return leggiRegistro(p);
   if (p.suonerie) return suonerie(p);

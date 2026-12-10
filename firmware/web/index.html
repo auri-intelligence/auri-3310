@@ -86,13 +86,15 @@
   body.d3 #mutebtn { left: 126px; }
   body.full #mutebtn { display: none; }
   /* #incassato: il telefono dentro il banco ESP32 in 3D (iframe): solo il telefono, niente pannelli */
-  body.incassato #fsexit, body.incassato #bancobtn, body.incassato #info, body.incassato #powerhint, body.incassato #status { display: none !important; }
+  body.incassato #fsexit, body.incassato #bancobtn, body.incassato #suonbtn, body.incassato #info, body.incassato #powerhint, body.incassato #status { display: none !important; }
   body.incassato #stage { background: #0f1115; }
   body.g-spento #lcd { opacity: 0; }
   body.g-buio #lcd { filter: brightness(.42) saturate(.6); }
   /* banco ESP32 in 3D: sempre in alto a sinistra, accanto agli altri pulsanti */
   #bancobtn { position: absolute; top: 14px; left: 238px; z-index: 2; height: 46px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--accent); background: rgba(20,24,32,.8); color: var(--accent); font: 600 13px system-ui; display: flex; align-items: center; gap: 6px; text-decoration: none; white-space: nowrap; backdrop-filter: blur(6px); }
   body.d3 #bancobtn { left: 182px; }
+  #suonbtn { position: absolute; top: 70px; left: 238px; z-index: 2; height: 46px; padding: 0 14px; border-radius: 99px; border: 1px solid #ffd23f; background: rgba(20,24,32,.8); color: #ffd23f; font: 600 13px system-ui; display: flex; align-items: center; gap: 6px; text-decoration: none; white-space: nowrap; backdrop-filter: blur(6px); }
+  body.d3 #suonbtn { left: 182px; }
   body.full #bancobtn { display: none; }
   #infobtn { position: absolute; top: 14px; left: 126px; z-index: 2; width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--accent); background: rgba(20,24,32,.8); color: var(--accent); font: 700 20px Georgia, serif; cursor: pointer; }
   #info { display: none; position: fixed; inset: 0; z-index: 30; background: rgba(5,7,11,.72); backdrop-filter: blur(4px); align-items: center; justify-content: center; padding: 16px; }
@@ -221,6 +223,7 @@ addEventListener('load', () => setTimeout(() => document.body.classList.remove('
 <button id="infobtn" title="Il progetto">i</button>
 <button id="mutebtn" title="Audio">&#x1F507;</button>
 <a id="bancobtn" href="banco3d.html" title="Banco ESP32 in 3D: come collegare il prototipo">&#x1F50C; Banco ESP32</a>
+<a id="suonbtn" href="suonerie.html" title="Ascolta, vota e componi suonerie 3310">&#x1F3B5; Suonerie: vota e componi</a>
 <div id="info"><div class="card">
   <button class="close" id="infoclose" title="Chiudi">&#x2715;</button>
   <h2>A<small>ur</small>I-3310</h2>
@@ -268,6 +271,7 @@ addEventListener('load', () => setTimeout(() => document.body.classList.remove('
     <button id="logcopy">Copia</button> <button id="logclear">Svuota</button>
     <p style="font-size:11px">Resta solo in questo browser. Se qualcosa non va, copia e incolla queste righe.</p>
   </details>
+  <p style="font-size:12px"><a href="suonerie.html">Suonerie 3310: vota, componi, brano del mese</a></p>
   <p style="font-size:12px"><a href="banco3d.html">Banco ESP32 in 3D: come collegare il prototipo</a></p>
   <div id="err"></div>
   <p id="privacy" style="font-size:11px">Sul sito pubblico: statistiche anonime senza cookie (GoatCounter), solo conteggi di visite e funzioni usate. Il cervello di AurI gira nel tuo browser: le domande non vengono inviate a nessun server. Se usi la voce, il riconoscimento vocale del browser (su Chrome) manda l audio ai server di Google: puoi sempre scrivere col T9. Se qualcosa si blocca o va in errore, il simulatore manda al progetto le ultime righe del suo registro (app aperta, modello, tipo di browser, errori: niente dati personali).</p>
