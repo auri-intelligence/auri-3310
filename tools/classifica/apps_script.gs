@@ -153,55 +153,114 @@ function suonerie(p) {
   return risposta({ suonerie: out });
 }
 
-// --- Votazioni delle suonerie (pagina suonerie.html del sito): foglio "voti" con l'ultimo voto di ogni
-// visitatore su ogni brano. 1 giusta/bella, 2 quasi, 3 sbagliata/non piace, 4 non la conosco, 5 titolo errato/copia.
-// Un brano e' validato dalla pagina con almeno 5 voti concordi e l'80% di accordo (il 4 non conta).
+// --- Votazioni delle suonerie (pagina suonerie.html): foglio "voti", un voto per visitatore e brano.
+// Voto: 1 giusta/bella, 2 quasi, 3 sbagliata/non piace, 4 non la conosco, 5 titolo errato/copia.
+// Il visitatore vede sempre "voto registrato"; i punti della classifica votanti arrivano solo se il voto e':
+//  - non frettoloso: ascoltato almeno 4 s e almeno 4 s dopo il suo voto precedente;
+//  - confermato: un altro votante (non frettoloso) ha dato lo stesso voto sullo stesso brano.
+// Se il brano ha il voto del curatore (chiave ADMIN_CHIAVE nelle Proprieta' dello script) conta quello:
+// d'accordo col curatore = 3 punti, in disaccordo = 0. Un brano e' validato con almeno 5 voti concordi
+// non frettolosi e l'80% di accordo (il 4 non conta); il voto del curatore vale 3.
+const VOTO_MIN_MS = 4000;
+
 function idSuoneria(data) { return 's' + new Date(data).getTime().toString(36); }
 
 function foglioVoti() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let f = ss.getSheetByName('voti');
-  if (!f) { f = ss.insertSheet('voti'); f.appendRow(['data', 'utente', 'brano', 'voto']); }
+  if (!f) { f = ss.insertSheet('voti'); f.appendRow(['data', 'utente', 'brano', 'voto', 'nome', 'ascolto_ms', 'curatore']); }
   return f;
+}
+
+function nomeOk(nome) {
+  return nome.length >= 3 && nome.length <= 10 && /^[A-Za-z0-9][A-Za-z0-9 ._-]*$/.test(nome) && !BAD.some(w => norm(nome).indexOf(norm(w)) >= 0);
 }
 
 function voto(p) {
   const u = String(p.utente || ''), b = String(p.brano || ''), v = parseInt(p.v, 10);
+  const nome = String(p.nome || '').trim(), ms = Math.max(0, Math.min(600000, parseInt(p.ms, 10) || 0));
   if (!/^[a-z0-9]{12,40}$/.test(u) || !/^[A-Za-z0-9_-]{1,40}$/.test(b) || !(v >= 1 && v <= 5)) return risposta({ errore: 'voto' });
-  if (troppoPresto('vo_' + u, 1)) return risposta({ errore: 'presto' });
+  if (nome && !nomeOk(nome)) return risposta({ errore: 'nome' });
+  const props = PropertiesService.getScriptProperties();
+  let chiave = props.getProperty('ADMIN_CHIAVE');
+  if (!chiave && String(p.admin_init || '').length >= 20) { chiave = String(p.admin_init); props.setProperty('ADMIN_CHIAVE', chiave); }
+  const cur = chiave && p.admin === chiave ? 1 : 0;
+  if (troppoPresto('vo_' + u, 1)) return risposta({ ok: true });   // il doppio clic non si salva, ma non si dice
   const lock = LockService.getScriptLock();
   lock.waitLock(5000);
   try {
     const f = foglioVoti();
     const righe = f.getLastRow() > 1 ? f.getRange(2, 2, f.getLastRow() - 1, 2).getValues() : [];
-    let i = righe.findIndex(r => r[0] === u && r[1] === b);
-    if (i < 0) f.appendRow([new Date(), u, b, v]);
-    else f.getRange(i + 2, 1, 1, 4).setValues([[new Date(), u, b, v]]);
+    const i = righe.findIndex(r => r[0] === u && r[1] === b);
+    const riga = [new Date(), u, b, v, pulito(nome, 10), ms, cur];
+    if (i < 0) f.appendRow(riga); else f.getRange(i + 2, 1, 1, 7).setValues([riga]);
   } finally {
     lock.releaseLock();
   }
-  CacheService.getScriptCache().remove('stato_voti');
-  return risposta({ ok: true });
+  CacheService.getScriptCache().remove('stato_voti2');
+  return risposta({ ok: true, curatore: cur });
 }
 
-function statoVoti() {
-  const c = CacheService.getScriptCache();
-  const tenuto = c.get('stato_voti');
-  if (tenuto) return ContentService.createTextOutput(tenuto).setMimeType(ContentService.MimeType.JSON);
+function calcolaVoti() {
   const f = foglioVoti();
-  const righe = f.getLastRow() > 1 ? f.getRange(2, 1, f.getLastRow() - 1, 4).getValues() : [];
+  const righe = f.getLastRow() > 1 ? f.getRange(2, 1, f.getLastRow() - 1, 7).getValues() : [];
   const ora = new Date(), inizio = new Date(ora.getFullYear(), ora.getMonth(), 1);
-  const voti = {}, mese = {}, utenti = {};
-  righe.forEach(r => {
-    const b = r[2], v = parseInt(r[3], 10);
-    if (!(v >= 1 && v <= 5)) return;
-    utenti[r[1]] = 1;
-    (voti[b] = voti[b] || [0, 0, 0, 0, 0, 0])[v]++;
-    if (v === 1 && new Date(r[0]) >= inizio) mese[b] = (mese[b] || 0) + 1;
+  // frettolosi: poco ascolto o troppo vicini al voto precedente dello stesso visitatore
+  const perUtente = {};
+  righe.forEach(r => (perUtente[r[1]] = perUtente[r[1]] || []).push(r));
+  const buoni = [];
+  Object.keys(perUtente).forEach(u => {
+    const L = perUtente[u].sort((a, b) => new Date(a[0]) - new Date(b[0]));
+    L.forEach((r, i) => {
+      const v = parseInt(r[3], 10);
+      const fretta = Number(r[5]) < VOTO_MIN_MS || (i > 0 && new Date(r[0]) - new Date(L[i - 1][0]) < VOTO_MIN_MS);
+      if (v >= 1 && v <= 5 && (!fretta || Number(r[6]) === 1)) buoni.push({ u: u, b: r[2], v: v, nome: String(r[4]).replace(/^'/, ''), cur: Number(r[6]) === 1, d: new Date(r[0]) });
+    });
   });
-  const out = JSON.stringify({ voti: voti, mese: mese, utenti: Object.keys(utenti).length });
-  c.put('stato_voti', out, 30);
-  return ContentService.createTextOutput(out).setMimeType(ContentService.MimeType.JSON);
+  const conta = {}, curatore = {}, nomi = {};
+  buoni.forEach(x => {
+    const k = x.b + '|' + x.v;
+    conta[k] = (conta[k] || 0) + (x.cur ? 3 : 1);
+    if (x.cur) curatore[x.b] = x.v;
+    if (x.nome) nomi[x.u] = x.nome;
+  });
+  // validazione dei brani e brano del mese (solo i "bella" di questo mese)
+  const perBrano = {}, mese = {};
+  buoni.forEach(x => {
+    if (x.v === 4) return;
+    const c = perBrano[x.b] = perBrano[x.b] || [0, 0, 0, 0, 0, 0];
+    c[x.v] += x.cur ? 3 : 1;
+    if (x.v === 1 && x.d >= inizio) mese[x.b] = (mese[x.b] || 0) + 1;
+  });
+  const validate = [], rifare = [];
+  Object.keys(perBrano).forEach(b => {
+    const c = perBrano[b], tot = c[1] + c[2] + c[3] + c[5];
+    let best = 1;
+    [2, 3, 5].forEach(k => { if (c[k] > c[best]) best = k; });
+    if (c[best] >= 5 && c[best] / tot >= 0.8) (best === 1 ? validate : rifare).push(b);
+  });
+  // punti dei votanti
+  const punti = {}, attesa = {};
+  buoni.forEach(x => {
+    if (x.v === 4 || x.cur) return;
+    if (curatore[x.b] !== undefined) { if (curatore[x.b] === x.v) punti[x.u] = (punti[x.u] || 0) + 3; return; }
+    if (conta[x.b + '|' + x.v] >= 2) punti[x.u] = (punti[x.u] || 0) + 1;
+    else attesa[x.u] = (attesa[x.u] || 0) + 1;
+  });
+  const top = Object.keys(punti).filter(u => nomi[u]).sort((a, b) => punti[b] - punti[a]).slice(0, 10).map(u => [nomi[u], punti[u]]);
+  const meseTop = Object.keys(mese).sort((a, b) => mese[b] - mese[a]).slice(0, 5);
+  return { validate: validate, rifare: rifare, mese: meseTop, top: top, punti: punti, attesa: attesa };
+}
+
+function statoVoti(p) {
+  const c = CacheService.getScriptCache();
+  let s = c.get('stato_voti2');
+  let o;
+  if (s) o = JSON.parse(s);
+  else { o = calcolaVoti(); try { c.put('stato_voti2', JSON.stringify(o), 20); } catch (e) {} }
+  const u = String(p.utente || '');
+  // a chi visita non si mostrano i conteggi dei voti: solo validate, mese, classifica e i propri punti
+  return risposta({ validate: o.validate, rifare: o.rifare, mese: o.mese, top: o.top, mio: [o.punti[u] || 0, o.attesa[u] || 0] });
 }
 
 // Tutte le suonerie pubblicate con un id stabile (la data), per la pagina del sito.
@@ -217,7 +276,7 @@ function suonerieTutte() {
 function doGet(e) {
   const p = e.parameter || {};
   if (p.voto) return voto(p);
-  if (p.stato) return statoVoti();
+  if (p.stato) return statoVoti(p);
   if (p.suonerie && p.tutte && !p.nome) return suonerieTutte();
   if (p.registro) return registro(p);
   if (p.leggi) return leggiRegistro(p);
