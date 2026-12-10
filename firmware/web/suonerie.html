@@ -20,6 +20,11 @@
   .key .hit { fill: #000; fill-opacity: 0; transition: fill-opacity .06s; }
   .key.down .hit { fill-opacity: .28; }
   .sotto { text-align: center; margin: 14px 0 30px; }
+  #share { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 10; height: 60px; padding: 0 30px; border-radius: 40px; border: 0; background: linear-gradient(135deg, #b4f07a, #6fcf3f); color: #0d1606; box-shadow: 0 8px 24px rgba(0,0,0,.55), 0 0 0 0 rgba(159,224,106,.7); display: none; align-items: center; gap: 10px; font: 800 19px system-ui; cursor: pointer; animation: pulsa 1.8s infinite; }
+  @keyframes pulsa { 70% { box-shadow: 0 8px 24px rgba(0,0,0,.55), 0 0 0 16px rgba(159,224,106,0); } 100% { box-shadow: 0 8px 24px rgba(0,0,0,.55), 0 0 0 0 rgba(159,224,106,0); } }
+  #share.v { display: flex; }
+  #share svg { width: 26px; height: 26px; fill: currentColor; }
+  #conta { color: #ffd23f; font-weight: 800; }
   .sotto button { background: #9fe06a; color: #10180a; border: 0; border-radius: 30px; padding: 11px 22px; font: 700 15px system-ui; cursor: pointer; }
   #campo { display: none; max-width: 300px; margin: 12px auto 0; gap: 6px; }
   #campo.v { display: flex; }
@@ -27,10 +32,29 @@
   #campo button { border: 0; border-radius: 10px; padding: 0 16px; background: #9fe06a; font-weight: 700; }
   .nota { font-size: 12px; color: #6f7f99; max-width: 380px; margin: 14px auto 0; line-height: 1.4; }
   .nota a { color: #8fa3c2; }
+  #foglio { position: fixed; inset: 0; z-index: 20; display: none; }
+  #foglio.v { display: block; }
+  #foglio .ombra { position: absolute; inset: 0; background: rgba(0,0,0,.45); }
+  #foglio .pannello { position: absolute; left: 0; right: 0; bottom: 0; max-width: 560px; margin: 0 auto; background: #fff; color: #111; border-radius: 22px 22px 0 0; padding: 10px 0 calc(18px + env(safe-area-inset-bottom)); animation: su .22s ease-out; }
+  @keyframes su { from { transform: translateY(100%); } }
+  #foglio .maniglia { width: 44px; height: 5px; border-radius: 3px; background: #ccc; margin: 0 auto 8px; }
+  #foglio .testa { display: flex; align-items: center; justify-content: center; position: relative; font: 700 19px system-ui; padding: 4px 0 12px; }
+  #foglio .testa button { position: absolute; right: 16px; background: none; border: 0; font-size: 26px; cursor: pointer; color: #111; }
+  #foglio .anteprima { display: flex; gap: 12px; align-items: center; padding: 0 18px 14px; border-bottom: 1px solid #eee; }
+  #foglio .anteprima b { display: block; font: 700 15px system-ui; }
+  #foglio .anteprima span { font: 13px system-ui; color: #666; }
+  #foglio .mini { width: 46px; height: 46px; border-radius: 10px; background: #93b257; color: #18240c; display: flex; align-items: center; justify-content: center; font-size: 22px; flex: none; }
+  #foglio .fila { display: flex; gap: 6px; overflow-x: auto; padding: 16px 12px 4px; scrollbar-width: none; }
+  #foglio .ic { flex: none; width: 78px; display: flex; flex-direction: column; align-items: center; gap: 7px; background: none; border: 0; cursor: pointer; font: 13px/1.15 system-ui; color: #111; text-align: center; }
+  #foglio .ic i { width: 58px; height: 58px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-style: normal; color: #fff; font: 700 24px system-ui; position: relative; }
+  #foglio .ic i svg { width: 28px; height: 28px; fill: currentColor; }
+  #foglio .ic.attesa i::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 3px solid #9fe06a; border-right-color: transparent; animation: gira 1s linear infinite; }
+  @keyframes gira { to { transform: rotate(360deg); } }
+  #foglio .ic.attesa { opacity: .6; }
 </style>
 </head>
 <body>
-<div class="su"><a href="index.html">← 3310 in 3D</a><span>Suonerie</span></div>
+<div class="su"><a href="index.html">← 3310 in 3D</a><span><span id="conta">…</span> suonerie</span></div>
 <div id="phone">
   <svg viewBox="0 0 853 1999" xmlns="http://www.w3.org/2000/svg">
     <image href="cover.webp" width="853" height="1999"/>
@@ -41,9 +65,17 @@
   <canvas id="lcd" width="84" height="48"></canvas>
   <div id="glass"></div>
 </div>
+<div id="foglio"><div class="ombra"></div><div class="pannello">
+  <div class="maniglia"></div>
+  <div class="testa">Condividi<button id="chiudi" aria-label="Chiudi">✕</button></div>
+  <div class="anteprima"><div class="mini">♪</div><div><b id="fTit"></b><span>Ti ricordi questa suoneria?</span></div></div>
+  <div class="fila" id="fila1"></div>
+  <div class="fila" id="fila2"></div>
+</div></div>
 <div id="campo"><input id="testo" maxlength="12"><button id="campoOk">OK</button></div>
 <div class="sotto">
-  <button id="share">Condividi</button>
+  <button id="share" aria-label="Condividi"><svg viewBox="0 0 24 24"><path d="M18 16a3 3 0 0 0-2.4 1.2l-6.7-3.4a3 3 0 0 0 0-1.6l6.7-3.4A3 3 0 1 0 15 7l-6.7 3.4a3 3 0 1 0 0 3.2L15 17a3 3 0 1 0 3-1z"/></svg>Condividi</button>
+  <p class="nota" id="vstato"></p>
   <p class="nota">Navi apre il menu, C torna indietro, le frecce scorrono, 1 2 3 votano al volo.<br>Brani originali o di pubblico dominio, classici dal <a href="https://www.mutopiaproject.org" target="_blank" rel="noopener">Mutopia Project</a>.</p>
 </div>
 
@@ -108,14 +140,14 @@ function mostra() {
 const N = { c: 0, 'c#': 1, d: 2, 'd#': 3, e: 4, f: 5, 'f#': 6, g: 7, 'g#': 8, a: 9, 'a#': 10, b: 11 };
 let ac, osc = [], suonoDa = 0, suonoA = 0;
 function ferma() { osc.forEach(o => { try { o.stop(); } catch (e) {} }); osc = []; suonoA = 0; }
-function suona(note, bpm) {
+function suona(note, bpm, extra) {
   ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); ferma();
   const intera = 240 / bpm; let t = ac.currentTime + .05; suonoDa = t;
   for (const tok of note.trim().split(/\s+/)) {
     const [n, d] = tok.split(':'); if (!d) continue;
     let dur = intera / parseInt(d); if (d.endsWith('.')) dur *= 1.5;
     const m = n.match(/^([a-g]#?)(\d)$/);
-    if (m) { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'square'; o.frequency.value = 440 * 2 ** ((N[m[1]] + 12 * (m[2] - 4) - 9) / 12); g.gain.value = .07; o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur * .92); osc.push(o); }
+    if (m) { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'square'; o.frequency.value = 440 * 2 ** ((N[m[1]] + 12 * (m[2] - 4) - 9) / 12); g.gain.value = .07; o.connect(g).connect(ac.destination); if (extra) g.connect(extra); o.start(t); o.stop(t + dur * .92); osc.push(o); }
     t += dur;
   }
   suonoA = t;
@@ -133,28 +165,41 @@ let srv = { validate: [], rifare: [], mese: [], top: [], mio: [0, 0] };
 let tutti = [];
 async function api(q) { if (!API) return {}; try { return await (await fetch(API + '?' + new URLSearchParams(q))).json(); } catch (e) { return { errore: 'rete' }; } }
 function libreria() {
-  const FAMA = ['Beethoven', 'Mozart', 'Bach', 'Chopin', 'Vivaldi', 'Tchaikovsky', 'Verdi', 'Rossini', 'Puccini', 'Handel', 'Händel', 'Haydn', 'Schubert', 'Brahms', 'Grieg', 'Strauss', 'Debussy', 'Satie', 'Bizet', 'Liszt', 'Schumann', 'Mendelssohn', 'Paganini', 'Boccherini', 'Joplin', 'Pachelbel', 'Offenbach', 'Albinoni', 'Clementi', 'Scarlatti', 'Telemann'];
-  const fama = a => { const i = FAMA.findIndex(f => a.includes(f)); return i < 0 ? 99 : i; };
-  const mut = (window.BRANI_MUTOPIA || []).map(([id, titolo, autore, lic, bpm, note]) => ({ id, titolo, autore, bpm, note })).sort((a, b) => fama(a.autore) - fama(b.autore));
-  return BRANI_BASE.map(([id, titolo, autore, anno, bpm, note]) => ({ id, titolo, autore, bpm, note })).concat(mut);
+  // prima i brani allegri che tutti conoscono, poi i pezzi vivaci di Mutopia, poi il resto (la classica lenta in fondo)
+  const PRIMI = ['gran-vals', 'tetris', 'can-can', 'marcia-turca', 'entertainer', 'guglielmo-tell', 'jingle-bells', 'bella-ciao', 'toreador', 're-montagna',
+    'cucaracha', 'saints', 'susanna', 'per-elisa', 'inno-gioia', 'tanti-auguri', 'piccola-serenata', 'primavera', 'habanera', 'toccata', 'marcia-nuziale'];
+  const VIVACI = /\brag\b|ragtime|entertainer|maple leaf|galop|polka|tarantell|can-can|csardas|hungarian dance|danza ungherese|radetzky|william tell|guillaume tell|alla turca|bumble|calabrone|toreador|habanera|mountain king|valkyr|blue danube|minute waltz|^(?!.*fun[eè]b).*\bmarch\b(?!.*fun)/i;
+  const FAMA = ['Beethoven', 'Mozart', 'Bach', 'Chopin', 'Vivaldi', 'Joplin', 'Rossini', 'Strauss', 'Brahms', 'Grieg', 'Tchaikovsky', 'Verdi', 'Bizet', 'Offenbach', 'Satie', 'Debussy'];
+  const punti = b => {
+    const i = PRIMI.indexOf(b.id); if (i >= 0) return i;
+    const f = FAMA.findIndex(x => b.autore.includes(x));
+    return (VIVACI.test(b.titolo) ? 100 : b.orig ? 150 : 1000) + (f < 0 ? 50 : f);
+  };
+  const base = BRANI_BASE.map(([id, titolo, autore, anno, bpm, note]) => ({ id, titolo, autore, bpm, note }));
+  const mut = (window.BRANI_MUTOPIA || []).map(([id, titolo, autore, lic, bpm, note]) => ({ id, titolo, autore, bpm, note }));
+  return base.concat(mut).sort((a, b) => punti(a) - punti(b));
 }
 async function carica() {
   if (!API) { try { const t = (await (await fetch('classifica.txt', { cache: 'no-store' })).text()).trim(); if (t.startsWith('https://')) API = t; } catch (e) {} }
   if (!tutti.length) tutti = libreria();
+  document.getElementById('conta').textContent = tutti.length.toLocaleString('it');
   if (!API) return;
   const [s, l] = await Promise.all([api({ stato: 1, utente: UT }), carica.n++ % 5 ? null : api({ suonerie: 1, tutte: 1 })]);
   if (s && s.top) srv = s;
-  if (l && l.suonerie) tutti = tutti.concat(l.suonerie.map(([id, nome, titolo, note, bpm]) => ({ id, titolo, autore: nome, bpm, note, orig: 1 })).filter(x => !tutti.some(b => b.id === x.id)));
+  if (l && l.suonerie) tutti = ordina(tutti.concat(l.suonerie.map(([id, nome, titolo, note, bpm]) => ({ id, titolo, autore: nome, bpm, note, orig: 1 })).filter(x => !tutti.some(b => b.id === x.id))));
+  document.getElementById('conta').textContent = tutti.length.toLocaleString('it');
   disegna();
 }
 carica.n = 0;
+// le suonerie degli utenti stanno prima della classica lenta
+function ordina(L) { const o = L.filter(b => b.orig), r = L.filter(b => !b.orig); const k = r.findIndex((b, i) => i > 20 && !/rag\b|march|galop|polka|tarantell/i.test(b.titolo)); return k < 0 ? r.concat(o) : r.slice(0, k).concat(o, r.slice(k)); }
 
 // ---------- schermate (come i menu del 3310) ----------
 let pila = [];                       // schermata corrente in cima
 let cur = null, t0 = 0, avviso = '', avvisoFino = 0;
 const cima = () => pila[pila.length - 1];
 function vai(s) { pila.push(s); disegna(); }
-function indietro() { if (pila.length > 1) pila.pop(); ferma(); disegna(); }
+function indietro() { if (pila.length > 1) pila.pop(); ferma(); giro_id++; disegna(); }
 function msg(t) { avviso = t; avvisoFino = performance.now() + 900; disegna(); }
 
 function lista(titolo, voci, scelto, sel = 0) { return { tipo: 'lista', titolo, voci, scelto, sel }; }
@@ -170,8 +215,7 @@ function ascolta(b) {
   cur = b || prossimo(); if (!cur) return;
   if (cima() && cima().tipo === 'brano') pila.pop();
   history.replaceState(null, '', '#b=' + cur.id);
-  t0 = performance.now(); suona(cur.note, cur.bpm);
-  vai({ tipo: 'brano' });
+  t0 = performance.now(); vai({ tipo: 'brano' }); inCorso = faiVideo();
 }
 function votaMenu() { vai(lista('Voto', cur.orig ? VOTI_OR : VOTI_PD, i => { pila.pop(); vota(i + 1); })); }
 function vota(v) {
@@ -194,7 +238,19 @@ function classifica() {
 }
 function libreriaS() {
   const ok = new Set(srv.validate || []);
-  vai(lista('Libreria', tutti.map(b => (ok.has(b.id) ? '*' : '') + b.titolo), i => ascolta(tutti[i])));
+  vai(lista('Libreria', ['> Cerca...'].concat(tutti.map(b => (ok.has(b.id) ? '*' : '') + b.titolo)), i => i ? ascolta(tutti[i - 1]) : cerca()));
+}
+// Cerca: si scrive nel campo sotto il telefono, i risultati tornano sullo schermo
+const piatto = t => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function cerca() {
+  campo('Cerca titolo o autore', '', 30, q => {
+    const parole = piatto(q).split(/\s+/).filter(Boolean);
+    if (!parole.length) return false;
+    const R = tutti.filter(b => { const t = piatto(b.titolo + ' ' + b.autore); return parole.every(p => t.includes(p)); });
+    if (!R.length) { msg('Nessun brano'); return true; }
+    vai(lista(pulisci(q).slice(0, 14), R.map(b => b.titolo), i => ascolta(R[i])));
+    return true;
+  });
 }
 // Compositore come il 3310: 1-7 note, 8 piu' corta, 9 piu' lunga, 0 pausa, * ottava, # diesis
 const DUR = ['1', '2', '4', '8', '16', '32'];
@@ -210,7 +266,7 @@ function chiediNome(poi) {
 let campoFn = null, campoNo = null;
 function campo(ph, val, max, ok, no) {
   const c = document.getElementById('campo'), t = document.getElementById('testo');
-  t.placeholder = ph; t.value = val || ''; t.maxLength = max; campoFn = ok; campoNo = no; c.classList.add('v'); t.focus();
+  t.placeholder = ph; t.value = val || ''; t.maxLength = max; t.enterKeyHint = 'search'; campoFn = ok; campoNo = no; c.classList.add('v'); t.focus();
 }
 function chiudiCampo() { document.getElementById('campo').classList.remove('v'); campoFn = campoNo = null; }
 document.getElementById('campoOk').onclick = () => { if (campoFn && campoFn(document.getElementById('testo').value.trim()) !== false) chiudiCampo(); };
@@ -240,6 +296,7 @@ function pubblica() {
 function disegna() {
   cls();
   const s = cima();
+  document.getElementById('share').classList.toggle('v', s.tipo === 'brano');
   if (performance.now() < avvisoFino) {
     rect(4, 14, 76, 20); rect(5, 15, 74, 18, 0); centro(avviso, 20);
   } else if (s.tipo === 'lista') {
@@ -287,7 +344,7 @@ function tasto(k) {
   } else if (s.tipo === 'brano') {
     if (k === 'navi') votaMenu();
     else if (k === 'c') indietro();
-    else if (k === 'up') suona(cur.note, cur.bpm);
+    else if (k === 'up') inCorso = faiVideo();
     else if (k === 'down') ascolta();
     else if ('12345'.includes(k)) vota(+k);
   } else if (s.tipo === 'comp') {
@@ -308,11 +365,134 @@ document.addEventListener('keydown', e => {
   const k = TASTIERA[e.key] || (/^[0-9*#]$/.test(e.key) ? e.key : null);
   if (k) { e.preventDefault(); tasto(k); }
 });
-document.getElementById('share').onclick = async () => {
-  const url = location.href.split('#')[0] + (cur ? '#b=' + cur.id : ''), testo = cur ? '♪ ' + cur.titolo + ' sul 3310: votala anche tu!' : 'Vota le suonerie del 3310!';
-  if (navigator.share) { try { await navigator.share({ title: 'Suonerie 3310', text: testo, url }); } catch (e) {} return; }
-  try { await navigator.clipboard.writeText(url); msg('Link copiato'); } catch (e) {}
+
+
+// ---------- video verticale per le storie (Instagram, WhatsApp, TikTok...) ----------
+// MediaRecorder registra una tela 9:16 col 3310 e il suono del cicalino; poi il menu Condividi del telefono.
+let videoPronto = null;
+const SITO = () => location.host + location.pathname.replace(/\/firmware\/web\/suonerie\.html$/, '');
+function immagine(src) { return new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = src; }); }
+function tipoVideo() {
+  for (const t of ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'])
+    if (window.MediaRecorder && MediaRecorder.isTypeSupported(t)) return t;
+  return '';
+}
+function scritta(g, t, x, y, size, colore, peso = 700) {
+  g.font = `${peso} ${size}px system-ui, Arial, sans-serif`; g.fillStyle = colore; g.textAlign = 'center'; g.fillText(t, x, y);
+}
+let inCorso = null, giro_id = 0;
+async function faiVideo() {
+  const mio = ++giro_id, brano = cur;
+  if (!cur) return;
+  const tipo = tipoVideo();
+  if (!tipo) { suona(cur.note, cur.bpm); return; }   // browser senza registrazione: suona e basta
+  const stato = document.getElementById('vstato');
+  const V = document.createElement('canvas'); V.width = 720; V.height = 1280;
+  const g = V.getContext('2d'), foto = await immagine('cover.webp');
+  ac = ac || new (window.AudioContext || window.webkitAudioContext)(); await ac.resume();
+  const dest = ac.createMediaStreamDestination();
+  const flusso = new MediaStream([...V.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+  const rec = new MediaRecorder(flusso, { mimeType: tipo, videoBitsPerSecond: 3e6 }), pezzi = [];
+  rec.ondataavailable = e => e.data.size && pezzi.push(e.data);
+  if (cima().tipo !== 'brano') vai({ tipo: 'brano' });
+  const PH = 900, PW = PH * 853 / 1999, PX = (720 - PW) / 2, PY = 230;
+  const quadro = () => {
+    const sf = g.createLinearGradient(0, 0, 0, 1280); sf.addColorStop(0, '#1d2b4a'); sf.addColorStop(1, '#0a0e16');
+    g.fillStyle = sf; g.fillRect(0, 0, 720, 1280);
+    scritta(g, 'Ti ricordi questa', 360, 100, 50, '#ffffff', 800);
+    scritta(g, 'suoneria? 🎵', 360, 165, 50, '#9fe06a', 800);
+    g.drawImage(foto, PX, PY, PW, PH);
+    const k = PW / 853;   // logo AurI come sul sito 3D
+    g.fillStyle = '#07090f'; g.fillRect(PX + 283 * k, PY + 381 * k, 270 * k, 61 * k);
+    scritta(g, 'AurI', PX + 418 * k, PY + 429 * k, 46 * k, '#eef0f4', 900);
+    disegna(); g.imageSmoothingEnabled = false;
+    g.drawImage(cv, PX + PW * .1524, PY + PH * .2601, PW * .6846, PH * .2101); g.imageSmoothingEnabled = true;
+    scritta(g, 'Votala e scopri le altre su', 360, 1185, 30, '#cfd8e6', 500);
+    scritta(g, SITO(), 360, 1232, 34, '#ffd23f', 800);
+  };
+  quadro(); rec.start(200);
+  suona(cur.note, cur.bpm, dest);
+  const fine = Math.min(suonoA + .6, ac.currentTime + 12);
+  await new Promise(ok => { (function giro() { if (mio !== giro_id) return ok(); quadro(); const r = Math.ceil(fine - ac.currentTime); if (document.getElementById('foglio').classList.contains('v')) document.querySelector('#foglio .anteprima span').textContent = 'Preparo il video… ' + Math.max(0, r) + ' s'; if (ac.currentTime < fine) requestAnimationFrame(giro); else ok(); })(); });
+  rec.stop(); await new Promise(ok => rec.onstop = ok);
+  if (mio !== giro_id) return;   // e' partito un altro brano: questo video si butta
+  const est = tipo.includes('mp4') ? 'mp4' : 'webm';
+  videoPronto = new File([new Blob(pezzi, { type: tipo.split(';')[0] })], 'suoneria-3310-' + brano.id + '.' + est, { type: tipo.split(';')[0] });
+  videoPronto.id = brano.id; statoVideo(); if (document.getElementById('foglio').classList.contains('v')) document.querySelector('#foglio .anteprima span').textContent = 'Video pronto per storie e stati'; stato.textContent = '';
+}
+async function condividiVideo() {
+  const f = videoPronto, url = location.href.split('#')[0] + '#b=' + cur.id;
+  const testo = 'Ti ricordi questa suoneria? 🎵 ' + cur.titolo + ' sul Nokia 3310 AurI. Votala anche tu: ' + url;
+  if (navigator.canShare && navigator.canShare({ files: [f] })) {
+    try { await navigator.share({ files: [f], title: 'Suoneria 3310', text: testo }); } catch (e) {}
+  } else {   // computer o browser senza condivisione di file: si scarica
+    const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click();
+    try { await copia(testo); } catch (e) {}
+    msg('Video salvato');
+  }
+  chiudiFoglio();
+}
+
+// ---------- pannello Condividi (come Instagram e TikTok) ----------
+const SVG = {
+  wa: '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1-.7-.3-1.4-.7-2-1.3-.5-.5-1-1.1-1.3-1.7-.1-.2 0-.4.1-.5l.4-.5.3-.5v-.5l-.8-1.9c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3-.6.6-.9 1.4-.9 2.2 0 1 .4 1.9 1 2.7 1.1 1.6 2.5 2.9 4.2 3.7 1.6.7 2.2.7 3 .6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/></svg>',
+  tg: '<svg viewBox="0 0 24 24"><path d="M21.9 4.3 18.7 19.5c-.2 1-.9 1.3-1.7.8l-4.8-3.5-2.3 2.2c-.3.3-.5.5-1 .5l.3-4.9 8.9-8c.4-.3-.1-.5-.6-.2l-11 6.9-4.7-1.5c-1-.3-1-1 .2-1.5l18.5-7.1c.9-.3 1.6.2 1.4 1.1z"/></svg>',
+  fb: '<svg viewBox="0 0 24 24"><path d="M14 8V6c0-.9.6-1 1-1h2V1.1L14.2 1C11 1 10.3 3.4 10.3 5V8H8v4h2.3v11H14V12h3l.4-4z"/></svg>',
+  x: '<svg viewBox="0 0 24 24"><path d="M17.8 2h3.4l-7.4 8.5L22.5 22h-6.8l-5.3-7-6.1 7H.9l7.9-9L.5 2h7l4.8 6.4zm-1.2 18h1.9L6.5 3.9h-2z"/></svg>',
+  link: '<svg viewBox="0 0 24 24"><path d="M10.6 13.4a1 1 0 0 1 0-1.4l3.4-3.4a1 1 0 1 1 1.4 1.4L12 13.4a1 1 0 0 1-1.4 0zM8.5 19.5a4.5 4.5 0 0 1-3.2-7.7l2.1-2.1a1 1 0 1 1 1.4 1.4l-2.1 2.1a2.5 2.5 0 0 0 3.5 3.5l2.1-2.1a1 1 0 1 1 1.4 1.4l-2.1 2.1a4.5 4.5 0 0 1-3.1 1.4zm7.4-5.3a1 1 0 0 1-.7-1.7l2.1-2.1a2.5 2.5 0 0 0-3.5-3.5l-2.1 2.1a1 1 0 1 1-1.4-1.4l2.1-2.1a4.5 4.5 0 0 1 6.4 6.4l-2.1 2.1a1 1 0 0 1-.8.2z"/></svg>',
+  storia: '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 1 10 10h-2a8 8 0 0 0-8-8zM2.6 8.4l1.8.8a8 8 0 0 0-.4 1.3l-2-.4c.1-.6.3-1.2.6-1.7zm2.5-3.6 1.4 1.4-1 1.1-1.6-1.2c.4-.5.8-.9 1.2-1.3zM12 20a8 8 0 0 0 8-8h2a10 10 0 0 1-10 10zM11 7h2v4h4v2h-4v4h-2v-4H7v-2h4z"/></svg>',
+  giu: '<svg viewBox="0 0 24 24"><path d="M11 3h2v10.2l3.6-3.6 1.4 1.4-6 6-6-6 1.4-1.4 3.6 3.6zM5 19h14v2H5z"/></svg>',
+  sms: '<svg viewBox="0 0 24 24"><path d="M4 3h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2zm3 6v2h2V9zm4 0v2h2V9zm4 0v2h2V9z"/></svg>',
+  altro: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
 };
+function urlBrano() { return location.href.split('#')[0].split('?')[0] + (cur ? '#b=' + cur.id : ''); }
+function testoBrano() { return cur ? 'Ti ricordi questa suoneria? 🎵 ' + cur.titolo + ' sul Nokia 3310 AurI. Votala anche tu' : 'Vota le suonerie del Nokia 3310 AurI'; }
+function copia(t) {
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t);
+  const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(a); a.select(); document.execCommand('copy'); a.remove(); return Promise.resolve();
+}
+function apriLink(u) { window.open(u, '_blank', 'noopener'); }
+const VOCI1 = [
+  ['WhatsApp', '#25D366', SVG.wa, () => apriLink('https://wa.me/?text=' + encodeURIComponent(testoBrano() + ': ' + urlBrano()))],
+  ['Copia link', '#2f80ed', SVG.link, async () => { try { await copia(urlBrano()); msg('Link copiato'); } catch (e) {} chiudiFoglio(); }],
+  ['Telegram', '#29A9EB', SVG.tg, () => apriLink('https://t.me/share/url?url=' + encodeURIComponent(urlBrano()) + '&text=' + encodeURIComponent(testoBrano()))],
+  ['Facebook', '#1877F2', SVG.fb, () => apriLink('https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(urlBrano()))],
+  ['X', '#000', SVG.x, () => apriLink('https://twitter.com/intent/tweet?text=' + encodeURIComponent(testoBrano()) + '&url=' + encodeURIComponent(urlBrano()))],
+  ['SMS', '#34C759', SVG.sms, () => { location.href = 'sms:?&body=' + encodeURIComponent(testoBrano() + ': ' + urlBrano()); }],
+];
+const VOCI2 = [
+  ['Aggiungi alla storia', '#e4e6eb', SVG.storia, () => condividiVideo(), 1],
+  ['Stato WhatsApp', '#25D366', SVG.storia, () => condividiVideo(), 1],
+  ['Salva suoneria', '#e4e6eb', SVG.giu, () => salvaVideo(), 1],
+  ['Altro', '#e4e6eb', SVG.altro, async () => { if (navigator.share) { try { await navigator.share({ title: 'Suonerie 3310', text: testoBrano(), url: urlBrano() }); } catch (e) {} } else { await copia(testoBrano() + ': ' + urlBrano()); msg('Link copiato'); } chiudiFoglio(); }],
+];
+function riempi(id, voci) {
+  const f = document.getElementById(id); f.innerHTML = '';
+  voci.forEach(([nome, colore, svg, fn, serveVideo]) => {
+    const b = document.createElement('button'); b.className = 'ic' + (serveVideo ? ' video' : '');
+    b.innerHTML = `<i style="background:${colore};color:${colore === '#e4e6eb' ? '#111' : '#fff'}">${svg}</i>${nome}`;
+    b.onclick = () => { if (serveVideo && !videoPronto) { msgFoglio(); return; } fn(); };
+    f.appendChild(b);
+  });
+}
+function statoVideo() { document.querySelectorAll('#foglio .ic.video').forEach(b => b.classList.toggle('attesa', !videoPronto)); }
+function msgFoglio() { document.querySelector('#foglio .anteprima span').textContent = 'Preparo il video… un attimo'; }
+async function apriFoglio() {
+  document.getElementById('fTit').textContent = cur ? cur.titolo : 'Suonerie 3310';
+  document.querySelector('#foglio .anteprima span').textContent = 'Ti ricordi questa suoneria?';
+  riempi('fila1', VOCI1); riempi('fila2', VOCI2);
+  document.getElementById('foglio').classList.add('v');
+  if (cur && (!videoPronto || videoPronto.id !== cur.id)) { videoPronto = null; statoVideo(); if (!inCorso || giro_id === 0) inCorso = faiVideo(); await inCorso; if (!videoPronto) { inCorso = faiVideo(); await inCorso; } }
+  statoVideo();
+  if (videoPronto) document.querySelector('#foglio .anteprima span').textContent = 'Video pronto per storie e stati';
+}
+function chiudiFoglio() { document.getElementById('foglio').classList.remove('v'); }
+function salvaVideo() {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(videoPronto); a.download = videoPronto.name; a.click(); msg('Video salvato'); chiudiFoglio();
+}
+document.getElementById('share').onclick = apriFoglio;
+document.getElementById('chiudi').onclick = chiudiFoglio;
+document.querySelector('#foglio .ombra').onclick = chiudiFoglio;
 
 pila = [MENU()];
 disegna();

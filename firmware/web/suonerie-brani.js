@@ -1,6 +1,18 @@
 // Libreria iniziale: solo brani di pubblico dominio (autori morti da oltre 70 anni o canti tradizionali).
 // Formato 3310: nota+ottava:durata (es. e6:8, d#6:4. pausa -:16). [id, titolo, autore, anno, bpm, note]
 window.BRANI_BASE = [
+  ['tetris', 'Korobeiniki (Tetris)', 'Canto popolare russo', 1861, 150,
+    'e6:4 b5:8 c6:8 d6:4 c6:8 b5:8 a5:4 a5:8 c6:8 e6:4 d6:8 c6:8 b5:4. c6:8 d6:4 e6:4 c6:4 a5:4 a5:2 -:8 d6:4. f6:8 a6:4 g6:8 f6:8 e6:4. c6:8 e6:4 d6:8 c6:8 b5:4 b5:8 c6:8 d6:4 e6:4 c6:4 a5:4 a5:2'],
+  ['entertainer', 'The Entertainer', 'Scott Joplin', 1902, 100,
+    'd6:16 d#6:16 e6:16 c7:8 e6:16 c7:8 e6:16 c7:4. -:16 c7:16 d7:16 d#7:16 e7:16 c7:16 d7:16 e7:8 b6:16 d7:8 c7:4'],
+  ['guglielmo-tell', 'Guglielmo Tell (finale)', 'Gioachino Rossini', 1829, 150,
+    'g5:16 g5:16 g5:8 g5:16 g5:16 g5:8 g5:16 g5:16 c6:8 d6:8 e6:8 g5:16 g5:16 g5:8 g5:16 g5:16 c6:8 e6:16 e6:16 d6:8 b5:8 g5:4'],
+  ['saints', 'When the Saints', 'Tradizionale americano', 1896, 200,
+    'c6:4 e6:4 f6:4 g6:1 c6:4 e6:4 f6:4 g6:1 c6:4 e6:4 f6:4 g6:2 e6:2 c6:2 e6:2 d6:1'],
+  ['cucaracha', 'La cucaracha', 'Tradizionale messicano', 1910, 180,
+    'c6:8 c6:8 c6:8 f6:4. a6:8 c6:8 c6:8 c6:8 f6:4. a6:4 -:4 f6:8 f6:8 e6:8 e6:8 d6:8 d6:8 c6:2'],
+  ['susanna', 'Oh! Susanna', 'Stephen Foster', 1848, 180,
+    'c6:8 d6:8 e6:4 g6:4 g6:4. a6:8 g6:4 e6:4 c6:4. d6:8 e6:4 e6:4 d6:4 c6:4 d6:2'],
   ['gran-vals', 'Gran Vals', 'Francisco Tárrega', 1902, 180,
     'e7:8 d7:8 f#6:4 g#6:4 c#7:8 b6:8 d6:4 e6:4 b6:8 a6:8 c#6:4 e6:4 a6:2'],
   ['per-elisa', 'Per Elisa', 'Ludwig van Beethoven', 1810, 125,

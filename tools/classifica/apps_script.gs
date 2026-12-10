@@ -159,7 +159,7 @@ function suonerie(p) {
 //  - non frettoloso: ascoltato almeno 4 s e almeno 4 s dopo il suo voto precedente;
 //  - confermato: un altro votante (non frettoloso) ha dato lo stesso voto sullo stesso brano.
 // Se il brano ha il voto del curatore (chiave ADMIN_CHIAVE nelle Proprieta' dello script) conta quello:
-// d'accordo col curatore = 3 punti, in disaccordo = 0. Un brano e' validato con almeno 5 voti concordi
+// d'accordo col curatore = 3 punti, in disaccordo = 0; il curatore prende 1 punto per voto e 1 per ogni votante d'accordo. Un brano e' validato con almeno 5 voti concordi
 // non frettolosi e l'80% di accordo (il 4 non conta); il voto del curatore vale 3.
 const VOTO_MIN_MS = 4000;
 
@@ -241,9 +241,18 @@ function calcolaVoti() {
   });
   // punti dei votanti
   const punti = {}, attesa = {};
+  const utenteCur = {};
+  buoni.forEach(x => { if (x.cur) utenteCur[x.b] = x.u; });
   buoni.forEach(x => {
-    if (x.v === 4 || x.cur) return;
-    if (curatore[x.b] !== undefined) { if (curatore[x.b] === x.v) punti[x.u] = (punti[x.u] || 0) + 3; return; }
+    if (x.v === 4) return;
+    if (x.cur) { punti[x.u] = (punti[x.u] || 0) + 1; return; }       // il curatore: 1 punto per voto...
+    if (curatore[x.b] !== undefined) {
+      if (curatore[x.b] === x.v) {
+        punti[x.u] = (punti[x.u] || 0) + 3;
+        const c = utenteCur[x.b]; punti[c] = (punti[c] || 0) + 1;      // ...e 1 per ogni votante che la pensa come lui
+      }
+      return;
+    }
     if (conta[x.b + '|' + x.v] >= 2) punti[x.u] = (punti[x.u] || 0) + 1;
     else attesa[x.u] = (attesa[x.u] || 0) + 1;
   });
