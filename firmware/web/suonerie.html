@@ -7,6 +7,30 @@
 <meta name="description" content="Ascolta e vota suonerie monofoniche sul Nokia 3310 AurI, componi la tua e scala la classifica dei votanti.">
 <meta property="og:title" content="Suonerie 3310 — vota e scala la classifica">
 <meta property="og:description" content="Le suonerie monofoniche del 3310, votate da tutti. Brano del mese e classifica in tempo reale.">
+<script>
+// Statistiche anonime come nella pagina del telefono (GoatCounter, senza cookie). Non si contano: prove in locale,
+// i nostri browser (?noi=1) e il curatore. La parte dopo # (che puo' contenere la chiave admin) non parte mai.
+(() => {
+  let nostro = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1\]?$)/.test(location.hostname);
+  const q = new URLSearchParams(location.search), ua = navigator.userAgent, ref = (q.get('ref') || q.get('utm_source') || '').toLowerCase();
+  try {
+    if (q.get('noi') === '1') localStorage.setItem('auri_noi', '1'); else if (q.get('noi') === '0') localStorage.removeItem('auri_noi');
+    if (localStorage.getItem('auri_noi') === '1' || localStorage.adm3310 || /admin=/.test(location.hash)) nostro = true;
+  } catch (e) {}
+  const social = /musical_ly|BytedanceWebview|TikTok/i.test(ua) || /^(tiktok|tt)\b/.test(ref) ? 'tiktok' : /Instagram/i.test(ua) || /^(instagram|ig)\b/.test(ref) ? 'instagram'
+    : /FBAN|FBAV|FB_IAB/i.test(ua) || /^(facebook|fb)\b/.test(ref) ? 'facebook' : 'altro';
+  let coda = [];                       // eventi prima che count.js sia pronto
+  const manda = n => window.goatcounter.count({ path: 'evento/' + n, title: n, event: true });
+  window.auriConta = cosa => { if (nostro) return; try {
+    for (const n of ['suonerie/' + cosa, 'social/' + social + '/suoneria_' + cosa]) coda ? coda.push(n) : manda(n);
+  } catch (e) {} };
+  if (nostro) return;
+  const s = document.createElement('script');
+  s.async = true; s.src = 'https://gc.zgo.at/count.js'; s.dataset.goatcounter = 'https://auri-3310.goatcounter.com/count';
+  s.onload = () => { const c = coda; coda = null; try { c.forEach(manda); } catch (e) {} };
+  document.head.appendChild(s);
+})();
+</script>
 <style>
   html, body { margin: 0; height: 100%; background: radial-gradient(ellipse at 50% 30%, #1c2638 0%, #0b0f17 70%); color: #cfd8e6; font: 15px system-ui, sans-serif; overflow-x: hidden; }
   .su { display: flex; justify-content: space-between; align-items: center; max-width: 460px; margin: 0 auto; padding: 12px 16px 0; }
@@ -213,6 +237,7 @@ function prossimo() {
 }
 function ascolta(b) {
   cur = b || prossimo(); if (!cur) return;
+  auriConta('ascoltata');
   if (cima() && cima().tipo === 'brano') pila.pop();
   history.replaceState(null, '', '#b=' + cur.id);
   t0 = performance.now(); vai({ tipo: 'brano' }); inCorso = faiVideo();
@@ -224,7 +249,7 @@ function vota(v) {
   miei[cur.id] = v; localStorage.miei3310 = JSON.stringify(miei);
   const q = { voto: 1, utente: UT, brano: cur.id, v, ms: Math.round(performance.now() - t0) };
   if (NOME) q.nome = NOME; if (ADM) { q.admin = ADM; q.admin_init = ADM; }
-  api(q);
+  api(q); auriConta('votata');
   msg(v === 4 ? 'Saltata' : 'Voto salvato');
   setTimeout(() => ascolta(), 900);
 }
@@ -286,7 +311,7 @@ function pubblica() {
       pila.pop(); if (i) return;
       const r = await api({ suonerie: 1, nome: NOME, titolo: tt, note, bpm: 140, firma: firma(NOME, tt, note, 140) });
       if (r.errore) msg(r.errore === 'presto' ? 'Tra 1 minuto' : 'Non accettata');
-      else { msg('Pubblicata!'); comp.note = []; carica.n = 0; carica(); }
+      else { auriConta('pubblicata'); msg('Pubblicata!'); comp.note = []; carica.n = 0; carica(); }
     }));
     return true;
   });
@@ -478,6 +503,7 @@ function riempi(id, voci) {
 function statoVideo() { document.querySelectorAll('#foglio .ic.video').forEach(b => b.classList.toggle('attesa', !videoPronto)); }
 function msgFoglio() { document.querySelector('#foglio .anteprima span').textContent = 'Preparo il video… un attimo'; }
 async function apriFoglio() {
+  auriConta('condividi');
   document.getElementById('fTit').textContent = cur ? cur.titolo : 'Suonerie 3310';
   document.querySelector('#foglio .anteprima span').textContent = 'Ti ricordi questa suoneria?';
   riempi('fila1', VOCI1); riempi('fila2', VOCI2);

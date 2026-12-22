@@ -134,7 +134,21 @@ window.AURI_LOCAL = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.
   if (q === '1') localStorage.setItem('auri_noi', '1'); else if (q === '0') localStorage.removeItem('auri_noi');
   if (localStorage.getItem('auri_noi') === '1') window.AURI_LOCAL = true;
 } catch (e) {} })();
-window.auriTrack = name => { try { if (!window.AURI_LOCAL && window.goatcounter && window.goatcounter.count) window.goatcounter.count({ path: 'evento/' + name, title: name, event: true }); } catch (e) {} };
+// da quale social arriva la visita: prima il browser interno dell'app, poi ?ref= del link in bio
+window.auriSocial = (() => {
+  const ua = navigator.userAgent, q = new URLSearchParams(location.search), ref = (q.get('ref') || q.get('utm_source') || '').toLowerCase();
+  return /musical_ly|BytedanceWebview|TikTok/i.test(ua) || /^(tiktok|tt)\b/.test(ref) ? 'tiktok' : /Instagram/i.test(ua) || /^(instagram|ig)\b/.test(ref) ? 'instagram'
+    : /FBAN|FBAV|FB_IAB/i.test(ua) || /^(facebook|fb)\b/.test(ref) ? 'facebook' : 'altro';
+})();
+window.auriTrack = name => { try {
+  if (window.AURI_LOCAL || !window.goatcounter || !window.goatcounter.count) return;
+  const manda = n => window.goatcounter.count({ path: 'evento/' + n, title: n, event: true });
+  manda(name);
+  // le tappe che contano, divise per social: social/<da dove>/<cosa>
+  const cosa = name === 'accensione' ? 'accensione' : /^giochi\/[^/]+$|^snake\/punti_/.test(name) ? 'partita_finita'
+    : /^classifica\/invio\//.test(name) ? 'record_inviato' : name === 'suonerie/pubblicata' ? 'suoneria_pubblicata' : '';
+  if (cosa) manda('social/' + window.auriSocial + '/' + cosa);
+} catch (e) {} };
 if (!window.AURI_LOCAL) {
   const gc = document.createElement('script');
   gc.async = true; gc.src = 'https://gc.zgo.at/count.js'; gc.dataset.goatcounter = 'https://auri-3310.goatcounter.com/count';
