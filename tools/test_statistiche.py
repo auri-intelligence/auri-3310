@@ -24,7 +24,8 @@ def apri(c, url, ua='Mozilla/5.0 Chrome/158'):
     c('Page.navigate', url='about:blank')
     time.sleep(0.3)
     c('Page.navigate', url=url)
-    pronta = "document.readyState === 'complete' && location.href !== 'about:blank'"
+    # la pagina vera, non quella d'errore di Chrome: le sue funzioni devono esserci
+    pronta = "document.readyState === 'complete' && location.protocol === 'http:' && !!(window.auriConta || window.auriTrack)"
     assert aspetta(c, pronta, 20), url
     time.sleep(0.8)
 
@@ -42,6 +43,12 @@ def main():
                            '--no-first-run', '--no-default-browser-check', 'about:blank'],
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
+        for _ in range(40):              # il server locale deve rispondere prima di aprire la pagina
+            try:
+                urllib.request.urlopen('http://127.0.0.1:%d/web/classifica.txt' % WEB, timeout=2).read()
+                break
+            except OSError:
+                time.sleep(0.25)
         for _ in range(40):
             try:
                 tabs = json.loads(urllib.request.urlopen('http://127.0.0.1:%d/json' % PORTA, timeout=2).read())
