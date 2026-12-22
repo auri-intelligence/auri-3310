@@ -1,10 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
-import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 // Coordinate in mm: origine al centro della cover 2D, x a destra, y in alto, z verso il fronte (retro a z=0, fronte a z=18).
@@ -65,9 +63,19 @@ const smooth = (pts, n = 240, win = 4, passes = 3) => {
 // contorno rimpicciolito di d mm per lato (abbastanza preciso per profili convessi)
 const inset = (pts, d, P) => { const b = bbox(pts); return toPath(pts, (b.w - 2 * d) / b.w, (b.h - 2 * d) / b.h, b.cx, b.cy, P); };
 
+// Ambiente da studio fotografico: stanza scura con pannelli luminosi, che nella plastica diventano riflessi lunghi e morbidi.
+function studio() {
+  const s = new THREE.Scene();
+  s.add(new THREE.Mesh(new THREE.SphereGeometry(40, 24, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.34, 0.35, 0.38), side: THREE.BackSide })));
+  const p = (x, y, z, w, h, l, c = [1, 1, 1]) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c[0] * l, c[1] * l, c[2] * l), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); };
+  p(0, 18, 6, 22, 12, 5, [1, 0.98, 0.95]); p(-17, 5, 11, 5, 22, 4.5, [0.93, 0.97, 1]); p(18, 4, 7, 4, 20, 5.5, [1, 0.97, 0.93]);
+  p(-12, 7, -16, 7, 18, 4, [0.9, 0.95, 1]); p(13, 6, -17, 5, 18, 4.5); p(0, -18, 0, 30, 30, 0.35);
+  return s;
+}
+
 // opzioni per il banco ESP32 (banco3d.html): lcdCanvas = display da mostrare, noMap = senza mappa,
 // auri = scheda NUOVA di AurI al posto del lato componenti originale, onPick(nome, info) al tocco di un pezzo.
-export function createPhone3D(container, { press, release, lcdCanvas = null, noMap = false, auri = false, onPick = null }) {
+export function createPhone3D(container, { press, release, lcdCanvas = null, noMap = false, auri = false, onPick = null, conBase = true }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(2, devicePixelRatio));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -76,11 +84,12 @@ export function createPhone3D(container, { press, release, lcdCanvas = null, noM
   // ombre morbide (skill threejs-lighting): PCFSoft e' ancora valido nella 0.160
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;   // le ombre si rifanno solo quando un pezzo si muove
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = pmrem.fromScene(studio(), 0.015).texture;
   // near/far stretti sulla scena in mm: piu' precisione di profondita' per l'occlusione ambientale
   const camera = new THREE.PerspectiveCamera(FOV, 1, 20, 3000);
   const controls = new OrbitControls(camera, renderer.domElement);
@@ -96,49 +105,87 @@ export function createPhone3D(container, { press, release, lcdCanvas = null, noM
   controls.autoRotate = true;
   controls.autoRotateSpeed = 0.7;
 
-  // luci da studio: chiave con ombra, controluce freddo per staccare i bordi, riempimento basso
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x30343c, 0.6));
-  const key = new THREE.DirectionalLight(0xfff4e8, 2.2);
-  key.position.set(90, 160, 260);
+  // luci da studio: i riflessi li fanno i pannelli dell'ambiente, la chiave da' forma e ombra
+  const key = new THREE.DirectionalLight(0xfff3e4, 1.5);
+  key.position.set(110, 210, 230);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
-  Object.assign(key.shadow.camera, { left: -140, right: 140, top: 140, bottom: -140, near: 50, far: 900 });
-  key.shadow.radius = 4;
+  Object.assign(key.shadow.camera, { left: -150, right: 150, top: 150, bottom: -150, near: 50, far: 800 });
+  key.shadow.radius = 5;
   key.shadow.bias = -0.0004;
-  key.shadow.normalBias = 0.4;
+  key.shadow.normalBias = 0.25;
   scene.add(key);
-  const rim = new THREE.DirectionalLight(0xbfd4ff, 1.6); rim.position.set(-200, 80, -220); scene.add(rim);
-  const fill = new THREE.DirectionalLight(0xffffff, 0.5); fill.position.set(-120, -160, 120); scene.add(fill);
+  const rim = new THREE.DirectionalLight(0xc9dcff, 0.9); rim.position.set(-200, 120, -220); scene.add(rim);
 
-  // post-produzione (skill threejs-postprocessing): RenderPass, SSAO nelle fessure, SMAA, OutputPass
-  const composer = new EffectComposer(renderer);
+  // post-produzione (skill threejs-postprocessing): RenderPass, SSAO nelle fessure, OutputPass; bordi lisci con 4 campioni per pixel
+  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(256, 256, { type: THREE.HalfFloatType, samples: 4 }));
   composer.addPass(new RenderPass(scene, camera));
-  const ssao = new SSAOPass(scene, camera, 256, 256);
+  const ssao = new SSAOPass(scene, camera, 256, 256, 16);
   ssao.kernelRadius = 6;
   ssao.minDistance = 0.0004;
   ssao.maxDistance = 0.012;
   composer.addPass(ssao);
-  composer.addPass(new SMAAPass(256, 256));
   composer.addPass(new OutputPass());
 
-  let explode = 0, explodeTarget = 0, needs = true, visible = false, lastLcd = 0, anim = null, dist = 400;
+  let explode = 0, explodeTarget = 0, needs = true, visible = false, lastLcd = 0, ultimo = 0, anim = null, dist = 400;
   const invalidate = () => { needs = true; };
-  const loader = new THREE.TextureLoader();
   let pending = 0;
-  const tex = (name, W, H, flip = false, srgb = true) => {
+  // Immagini scaricate una volta sola e ritentate: se ne manca una il pezzo resterebbe invisibile (la trasparenza dei fori e' nella texture)
+  const riprova = async (fai, n = 5) => { for (let i = 0; ; i++) { try { return await fai(i); } catch (e) { if (i >= n) throw e; await new Promise(r => setTimeout(r, 300 * 2 ** i)); } } };
+  const imgs = new Map(), falliti = [];
+  const immagine = name => {
+    if (!imgs.has(name)) imgs.set(name, riprova(i => new Promise((si, no) => { const im = new Image(); im.onload = () => si(im); im.onerror = () => no(new Error(name)); im.src = 'tex/' + name + (i ? '?r=' + i : ''); })));
+    return imgs.get(name);
+  };
+  const carica = (name, t) => {
     pending++;
-    const t = loader.load('tex/' + name, () => { pending--; invalidate(); }, undefined, () => { pending--; });
+    immagine(name).then(im => { t.image = im; t.needsUpdate = true; }, () => { falliti.push(name); }).then(() => { pending--; mostra(); invalidate(); });
+    return t;
+  };
+  const tex = (name, W, H, flip = false, srgb = true) => {
+    const t = carica(name, new THREE.Texture());
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = renderer.capabilities.getMaxAnisotropy();
     t.repeat.set((flip ? -1 : 1) / W, 1 / H); t.offset.set(0.5, 0.5);
     return t;
   };
-  const mat = o => new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0, envMapIntensity: 0.35, ...o });
-  // plastica satinata del 3310: base ruvida con un velo lucido leggero (skill threejs-materials)
-  const blue = new THREE.MeshPhysicalMaterial({ color: BLUE, roughness: 0.62, clearcoat: 0.25, clearcoatRoughness: 0.45, envMapIntensity: 0.35 });
+  const mat = o => new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0, envMapIntensity: 0.6, ...o });
+  // plastica satinata del 3310: micro-rilievo fine nel velo lucido, come lo stampo vero
+  const grana = r => { const t = carica('v2_grana.webp', new THREE.Texture()); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / r, 1 / r); t.anisotropy = 8; return t; };
+  const plastica = o => new THREE.MeshPhysicalMaterial({ roughness: 0.43, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.3, clearcoatNormalMap: grana(7), clearcoatNormalScale: new THREE.Vector2(0.55, 0.55), envMapIntensity: 0.62, ...o });
+  const blue = plastica({ color: 0x2a3347 });
+
+  // il telefono compare tutto insieme, quando geometrie e texture ci sono: mai mezzo nudo su reti lente
+  const telefono = new THREE.Group(); telefono.visible = false; scene.add(telefono);
+  const avviso = document.createElement('div'); avviso.textContent = 'Carico il telefono\u2026';
+  Object.assign(avviso.style, { position: 'absolute', left: '50%', top: '46%', transform: 'translate(-50%,-50%)', font: '14px system-ui, sans-serif', color: '#9aa3b2', pointerEvents: 'none', transition: 'opacity .4s' }); container.appendChild(avviso);
+  let costruito = false;
+  const tempi = { t0: performance.now() };
+  let compila = false;
+  const mostra = () => {
+    if (compila || !costruito || pending > 0) return;
+    compila = true; tempi.texture = Math.round(performance.now() - tempi.t0);
+    // prima si compilano i materiali (nello stesso buffer in cui verranno disegnati), poi si mostra
+    const appare = () => { tempi.materiali = Math.round(performance.now() - tempi.t0); telefono.visible = true; renderer.shadowMap.needsUpdate = true; avviso.style.opacity = 0; invalidate(); };
+    renderer.setRenderTarget(composer.renderTarget1);
+    const c = renderer.compileAsync(telefono, camera, scene); renderer.setRenderTarget(null);
+    c.then(appare, appare);
+  };
+  // qualita' che si adatta: se i fotogrammi sono lenti si scende di risoluzione, per ultima si toglie l'occlusione
+  let lenti = 0, contati = 0, livello = 0;
+  const adatta = dt => {
+    if (dt > 250 || !telefono.visible) return;
+    contati++; lenti += dt;
+    if (contati < 45) return;
+    const m = lenti / contati; contati = lenti = 0;
+    if (m < 30 || livello > 3) return;
+    livello++;
+    const pr = renderer.getPixelRatio();
+    if (pr > 1) { renderer.setPixelRatio(Math.max(1, pr - 0.5)); composer.setPixelRatio(renderer.getPixelRatio()); resize(); } else ssao.enabled = false;
+  };
 
   const layers = [];
-  const layer = (z, spread, name) => { const g = new THREE.Group(); g.userData = { z, spread, name, off: new THREE.Vector3(), vel: new THREE.Vector3(), mass: MASS[name] || 10 }; g.position.z = z; scene.add(g); layers.push(g); return g; };
+  const layer = (z, spread, name) => { const g = new THREE.Group(); g.userData = { z, spread, name, off: new THREE.Vector3(), vel: new THREE.Vector3(), mass: MASS[name] || 10 }; g.position.z = z; telefono.add(g); layers.push(g); return g; };
   const meshes = [];
   const add = (g, m) => { m.castShadow = true; m.receiveShadow = true; g.add(m); meshes.push(m); return m; };
 
@@ -150,15 +197,15 @@ export function createPhone3D(container, { press, release, lcdCanvas = null, noM
     add(g, new THREE.Mesh(side, mat({ color: edge, roughness: 0.7 })));
     // facce appena dentro il bordo smussato, cosi' il contorno lo disegna la geometria e non l'alpha della scansione
     const f = new THREE.ShapeGeometry(inset(P.outline, bev));
-    const front = new THREE.Mesh(f, mat({ map: tex(name + '_front.webp', P.w, P.h), alphaTest: 0.1, polygonOffset: true, polygonOffsetFactor: -2, ...opts }));
+    const front = new THREE.Mesh(f, mat({ map: tex('v2_' + name + '_front.webp', P.w, P.h), alphaTest: 0.1, polygonOffset: true, polygonOffsetFactor: -2, ...opts }));
     front.position.z = depth + 0.01; add(g, front);
-    const back = new THREE.Mesh(f, mat({ map: tex(name + '_back.webp', P.w, P.h, true), alphaTest: 0.1, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.BackSide, ...opts }));
+    const back = new THREE.Mesh(f, mat({ map: tex('v2_' + name + '_back.webp', P.w, P.h, true), alphaTest: 0.1, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.BackSide, ...opts }));
     back.position.z = -0.01; add(g, back);
   }
 
   let power, lcdTex, coverFace;
-  const keyMeshes = [];
-  const ready = fetch('tex/parts.json').then(r => r.json()).then(build);
+  const keyMeshes = [], viti = [];
+  const ready = Promise.all(['tex/parts.json', 'tex/v2.json'].map(u => riprova(() => fetch(u).then(r => { if (!r.ok) throw new Error(u); return r.json(); })))).then(([P, V]) => build(P, V));
 
   // Anello (parete di un contenitore) dal contorno: spessore wall, bordi arrotondati di bev.
   function ring(pts, wall, z0, z1, bev, P) {
@@ -169,17 +216,58 @@ export function createPhone3D(container, { press, release, lcdCanvas = null, noM
     g.translate(0, 0, z0 + bev);
     return g;
   }
-  // Piega i gusci come nel video: f(nx, ny) restituisce la nuova z di un vertice, con nx, ny in -1..1 sul contorno.
+  const sstep = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
   function bend(g, b, f) {
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) p.setZ(i, f((p.getX(i) - b.cx) / (b.w / 2), (p.getY(i) - b.cy) / (b.h / 2), p.getZ(i)));
     g.computeVertexNormals();
     return g;
   }
-  const sstep = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-  // retro: bordi laterali arrotondati, estremita' che risalgono, piu' sottile in alto
-  // curvatura solo nella fascia esterna, dove dietro c'e' solo la parete: lo chassis resta dentro
-  const backZ = (nx, ny, z) => { const zb = Math.min(4, 3 * sstep(0.86, 1.02, Math.abs(nx)) + 1.6 * sstep(0.95, 1.03, Math.abs(ny))); return zb + z * (9 - zb) / 9; };
+  // Profili misurati sulla ripresa dei pezzi in mano (docs/riprese/componenti_rotazione.mp4), nx e ny in -1..1.
+  // fronte: quasi piano sulla tastiera, scende curvando verso l'altoparlante; dorso: arco lungo, piu' alto al centro
+  const fronteZ = (nx, ny) => FACE - 0.8 * nx * nx - (ny > 0 ? 3.2 * ny * ny : 2 * sstep(0.7, 1.02, -ny));
+  const dorsoZ = (nx, ny) => -3.4 + 0.9 * nx * nx + 2.7 * Math.abs(ny) ** 2.6;
+  // giunzione tra le due cover: diritta in alto, incavo rotondo a meta' fianco, ala piu' profonda accanto ai tasti
+  const arco = ny => 5.6 + 6.6 * Math.sqrt(Math.max(0, 1 - ((ny + 0.35) / 0.2) ** 2));   // sede della levetta ovale
+  const giuntoF = ny => Math.max(ny > -0.35 ? 5.6 + 2.4 * sstep(-0.2, -0.13, ny) : 5.6, arco(ny)) + (ny > 0 ? 1.6 * sstep(0.88, 0.99, ny) : 5 * sstep(0.9, 0.985, -ny));
+  const giuntoD = ny => 5.6 + 2.4 * sstep(-0.2, -0.13, ny) + 1.6 * sstep(0.88, 0.99, ny) - 2.6 * sstep(0.975, 0.995, -ny);
+  // Guscio di plastica: faccia (z = topo), raccordo ellittico sul bordo, parete fino al giunto. verso = +1 fronte, -1 dorso.
+  // Faccia e fianco condividono le normali, cosi' il passaggio tra i due materiali non si vede.
+  function guscio(pts, b, topo, verso, { rx = 4, rz = 4.4, dentro = 0 } = {}) {
+    const n = pts.length / 2, X = i => pts[2 * ((i + n) % n)], Y = i => pts[2 * ((i + n) % n) + 1];
+    const N = []; for (let i = 0; i < n; i++) { const a = X(i + 1) - X(i - 1), c = Y(i + 1) - Y(i - 1), l = Math.hypot(a, c) || 1; N.push([-c / l, a / l]); }
+    if (N[0][0] * (b.cx - X(0)) + N[0][1] * (b.cy - Y(0)) < 0) N.forEach(v => { v[0] *= -1; v[1] *= -1; });
+    const pos = [], uvF = [], uvW = [], per = [0]; for (let i = 1; i <= n; i++) per.push(per[i - 1] + Math.hypot(X(i) - X(i - 1), Y(i) - Y(i - 1)));
+    const riga = (d, z, w) => { for (let i = 0; i <= n; i++) { const k = i % n, x = X(k) + N[k][0] * d, y = Y(k) + N[k][1] * d; pos.push(x, y, z(x, y)); uvF.push(x, y); uvW.push(per[i], w); } };
+    const q = (x, y) => [(x - b.cx) / (b.w / 2), (y - b.cy) / (b.h / 2)], t = (x, y) => topo(...q(x, y)), g = (x, y) => (verso > 0 ? giuntoF : giuntoD)(q(x, y)[1]) + verso * 0.05;
+    const Rz = (x, y) => Math.min(rz, Math.abs(t(x, y) - g(x, y)) * 0.85) - dentro * 0.3;
+    const righe = []; let fine = 0;
+    // parete, dal giunto (con un piccolo smusso che disegna la fessura) al raccordo
+    for (const [d, k] of [[0.55, 0], [0.16, 0], [0, 0.16], [0, 0.3], [0, 0.6], [0, 1]]) { righe.push([d, k]); riga(d + dentro, (x, y) => { const a = g(x, y), c = t(x, y) - verso * (Rz(x, y) + dentro); return k <= 0.3 ? a + verso * (d ? 0 : k === 0.16 ? 0.18 : 0.8) : a + (c - a) * k; }, k * 8); }
+    const M = 10; for (let j = 1; j <= M; j++) { const a = j / M * Math.PI / 2, d = rx * (1 - Math.cos(a)); riga(d + dentro, (x, y) => t(x, y) - verso * (dentro + Rz(x, y) * (1 - Math.sin(a))), 8 + a * 4); if (j === 6) fine = righe.length; righe.push([d, 1]); }
+    // interno della faccia: si stringe verso il centro
+    const base = (righe.length - 1) * (n + 1), J = 22;
+    for (let j = 1; j <= J; j++) { const f = 1 - (j / J) ** 0.9; for (let i = 0; i <= n; i++) { const x = b.cx + (pos[(base + i) * 3] - b.cx) * f, y = b.cy + (pos[(base + i) * 3 + 1] - b.cy) * f; pos.push(x, y, t(x, y) - verso * dentro); uvF.push(x, y); uvW.push(0, 0); } righe.push([99, 1]); }
+    const ccw = per.length && pts.reduce((s, _, i) => i % 2 ? s : s + X(i / 2) * Y(i / 2 + 1) - X(i / 2 + 1) * Y(i / 2), 0) > 0, gira = (ccw ? 1 : -1) * verso > 0;
+    const idx = (r0, r1) => { const o = []; for (let r = r0; r < r1; r++) for (let i = 0; i < n; i++) { const a = r * (n + 1) + i, c = a + n + 1; gira ? o.push(a, a + 1, c, a + 1, c + 1, c) : o.push(a, c, a + 1, a + 1, c, c + 1); } return o; };
+    const tutto = new THREE.BufferGeometry(); tutto.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); tutto.setIndex(idx(0, righe.length - 1)); tutto.computeVertexNormals();
+    const no = tutto.attributes.normal; for (let r = 0; r < righe.length; r++) { const a = r * (n + 1), c = a + n, v = new THREE.Vector3(no.getX(a) + no.getX(c), no.getY(a) + no.getY(c), no.getZ(a) + no.getZ(c)).normalize(); no.setXYZ(a, v.x, v.y, v.z); no.setXYZ(c, v.x, v.y, v.z); }
+    const pezzo = (uv, r0, r1) => { const o = new THREE.BufferGeometry(); o.setAttribute('position', tutto.attributes.position); o.setAttribute('normal', no); o.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); o.setIndex(idx(r0, r1)); return o; };
+    return { faccia: pezzo(uvF, fine, righe.length - 1), fianco: pezzo(uvW, 0, fine) };
+  }
+  // bordo verticale di un foro: striscia che segue la faccia curva
+  function bordo(pts, b, topo, su, giu) {
+    const n = pts.length / 2, pos = [], ix = [];
+    for (let i = 0; i <= n; i++) { const x = pts[2 * (i % n)], y = pts[2 * (i % n) + 1], z = topo((x - b.cx) / (b.w / 2), (y - b.cy) / (b.h / 2)); pos.push(x, y, z - su, x, y, z - giu); if (i < n) { const a = 2 * i; ix.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ix); g.computeVertexNormals(); return g;
+  }
+  // il telefono vero e' simmetrico: si mediano i due lati della scansione, passo costante
+  const simmetrico = pts => {
+    const b = bbox(pts), N = 360, r = [], m = pts.length / 2;
+    for (let k = 0; k < N; k++) { const a = k / N * 2 * Math.PI, dx = Math.cos(a), dy = Math.sin(a); let best = 0; for (let i = 0; i < m; i++) { const j = (i + 1) % m, x1 = pts[2 * i] - b.cx, y1 = pts[2 * i + 1] - b.cy, ex = pts[2 * j] - b.cx - x1, ey = pts[2 * j + 1] - b.cy - y1, D = dx * ey - dy * ex; if (Math.abs(D) < 1e-9) continue; const t = (x1 * ey - y1 * ex) / D, u = (x1 * dy - y1 * dx) / D; if (t > 0 && u >= 0 && u <= 1) best = Math.max(best, t); } r.push(best); }
+    const o = []; for (let k = 0; k < N; k++) { const a = k / N * 2 * Math.PI, q = (r[k] + r[(N / 2 - k + N) % N]) / 2; o.push(b.cx + Math.cos(a) * q, b.cy + Math.sin(a) * q); }
+    return smooth(o, 260, 2, 2);
+  };
   // tiene solo i triangoli di una griglia che cadono dentro il contorno pts
   const inside = (pts, x, y) => { let c = false; for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) { const xi = pts[i], yi = pts[i + 1], xj = pts[j], yj = pts[j + 1]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
   const clip = (g, pts) => {
@@ -214,63 +302,73 @@ export function createPhone3D(container, { press, release, lcdCanvas = null, noM
 
   // Pila reale (mm, z dal retro): coperchio 0-9 (pareti e fondo 1), chassis 1-15 con vano batteria
   // 1-7 sul retro e vano PCB 13-15 sul fronte, display 15-17, tappetino 16-17, tasti 17-19, cover 9-18.
-  function build(P) {
+  function build(P, V2) {
     for (const k in P) P[k].outline = smooth(P[k].outline);
-    const C = P.cover, cb = bbox(C.outline);
+    const C = P.cover; C.outline = simmetrico(C.outline); const cb = bbox(C.outline);
     const off = (part, dy = 0) => { const b = bbox(part.outline); return [cb.cx - b.cx, cb.cy - b.cy + dy]; };
     const center = (g, part, dy = 0) => { const [x, y] = off(part, dy); g.position.x = x; g.position.y = y; };
     const local = (part, of, dy = 0) => { const [ax, ay] = off(of, dy), [bx, by] = off(part); return shift(of.outline, ax - bx, ay - by); };
 
     // Coperchio posteriore: scatola profonda 9 mm, pareti e fondo da 1 mm, aperta verso il fronte.
     const back = layer(0, -60, 'Coperchio'), bg = new THREE.Group(); back.add(bg);
-    const BP = P.back_cover;
-    const bb = bbox(BP.outline);
-    add(bg, new THREE.Mesh(bend(ring(BP.outline, 1, 0, 9, 0.45), bb, backWallZ), blue));
-    // fondo curvo: griglia fitta piegata, il contorno lo ritaglia l'alpha della scansione sotto la parete
-    // superfici ritagliate dal contorno liscio (dentro lo spessore della parete), non dall'alpha della scansione
-    const bOut = new THREE.Mesh(bend(clip(grid(bb), insetPts(BP.outline, 0.5)), bb, (x, y) => backZ(x, y, 0)), mat({ map: tex('back_cover_back.webp', BP.w, BP.h, true), roughness: 0.6, side: THREE.BackSide }));
-    add(bg, bOut);
-    const bIn = new THREE.Mesh(bend(clip(grid(bb), insetPts(BP.outline, 0.9)), bb, (x, y) => backZ(x, y, 1)), mat({ map: tex('back_cover_front.webp', BP.w, BP.h), roughness: 0.8 }));
-    add(bg, bIn);
+    const BP = P.back_cover, bb = cb;
+    const gd = guscio(C.outline, cb, dorsoZ, -1, { rx: 4.2, rz: 5 }), gdi = guscio(C.outline, cb, dorsoZ, -1, { rx: 3.6, rz: 4.4, dentro: 1.1 });
+    const dt = (n, srgb) => { const t = tex(n, CW, 116.4, true, srgb); return t; };
+    const dm = plastica({ map: dt('v2_retro.webp', true), normalMap: dt('v2_retro_n.webp', false), roughnessMap: dt('v2_retro_rm.webp', false), roughness: 1 });
+    add(bg, new THREE.Mesh(gd.faccia, dm)); add(bg, new THREE.Mesh(gd.fianco, blue));
+    const interno = mat({ color: 0x1d2639, roughness: 0.55, side: THREE.BackSide, envMapIntensity: 0.4 });
+    add(bg, new THREE.Mesh(gdi.faccia, interno)); add(bg, new THREE.Mesh(gdi.fianco, interno));
+    // labbro interno che chiude la fessura tra le due cover
+    { const n = C.outline.length / 2, pos = [], ix = [], q = insetPts(C.outline, 0.75);
+      for (let i = 0; i <= n; i++) { const x = q[2 * (i % n)], y = q[2 * (i % n) + 1], z = giuntoD((y - cb.cy) / (cb.h / 2)); pos.push(x, y, z - 1.2, x, y, z + (y < cb.y0 + 6 ? -0.15 : 1)); if (i < n) { const a = 2 * i; ix.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); } }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ix); g.computeVertexNormals(); add(bg, new THREE.Mesh(g, mat({ color: 0x151c2e, side: THREE.DoubleSide, envMapIntensity: 0.3 }))); }
     // ganci: due in alto e uno a L in basso, che entrano nella cover frontale
     const hook = (x, y, w, up) => {
       const g = new THREE.Group();
-      const a = new THREE.Mesh(new THREE.BoxGeometry(w, 1, 3.2), blue); a.position.z = 10.4; g.add(a);
-      const b = new THREE.Mesh(new THREE.BoxGeometry(w, 1.6, 0.9), blue); b.position.set(0, up ? -0.8 : 0.8, 11.6); g.add(b);
+      const a = new THREE.Mesh(new THREE.BoxGeometry(w, 1, 3.2), blue); a.position.z = 9.4; g.add(a);
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, 1.6, 0.9), blue); b.position.set(0, up ? -0.8 : 0.8, 10.6); g.add(b);
       g.position.set(x, y, 0); bg.add(g);
     };
-    hook(-9, bb.y1 - 1.6, 4, true); hook(9, bb.y1 - 1.6, 4, true); hook(0, bb.y0 + 1.6, 10, false);
+    hook(-9, bb.y1 - 1.6, 4, true); hook(9, bb.y1 - 1.6, 4, true); hook(-15, bb.y0 + 6.5, 2.4, false); hook(15, bb.y0 + 6.5, 2.4, false);
     // dentro il coperchio, misure stimate dalle riprese: ganci laterali, rilievo in alto, molla metallica in basso
     for (const sx of [-1, 1]) for (const y of [15, -5]) {
       const t = new THREE.Mesh(new THREE.BoxGeometry(1.2, 3.5, 2.4), blue);
-      t.position.set(sx > 0 ? bb.x1 - 1.4 : bb.x0 + 1.4, bb.cy + y, 9.6); bg.add(t);
+      t.position.set(sx > 0 ? bb.x1 - 1.6 : bb.x0 + 1.6, bb.cy + y, 7); bg.add(t);
     }
-    const boss = new THREE.Mesh(new THREE.BoxGeometry(11, 5, 1.6), blue); boss.position.set(bb.cx, bb.y1 - 11, 1.8); bg.add(boss);
+    const boss = new THREE.Mesh(new THREE.BoxGeometry(11, 5, 1.6), blue); boss.position.set(bb.cx, bb.y1 - 11, -0.6); bg.add(boss);
     const steel = mat({ color: 0xc9ccd0, metalness: 0.9, roughness: 0.3 });
-    const spring = new THREE.Mesh(new THREE.BoxGeometry(13, 11, 0.4), steel); spring.position.set(bb.cx, bb.y0 + 10, 1.3); bg.add(spring);
-    for (const sx of [-1, 1]) { const o = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 0.5, 24).rotateX(Math.PI / 2), mat({ color: 0x2a2d33 })); o.position.set(bb.cx + sx * 3.2, bb.y0 + 12, 1.4); bg.add(o); }
-    center(bg, BP);
+    const spring = new THREE.Mesh(new THREE.BoxGeometry(13, 11, 0.4), steel); spring.position.set(bb.cx, bb.y0 + 10, -0.9); bg.add(spring);
+    for (const sx of [-1, 1]) { const o = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 0.5, 24).rotateX(Math.PI / 2), mat({ color: 0x2a2d33 })); o.position.set(bb.cx + sx * 3.2, bb.y0 + 12, -0.7); bg.add(o); }
 
     // Batteria BLC-1: 6 mm, appoggiata sul fondo del coperchio dentro il vano dello chassis.
-    // nel video la batteria sta in alto, infilata sotto il bordo superiore dello chassis
-    const BAT_DY = 6;
-    const bat = layer(1, -40, 'Batteria'), batg = new THREE.Group(); bat.add(batg);
-    slab(batg, P.battery, 'battery', 6, 0x3a3a3a, { roughness: 0.75 });
-    center(batg, P.battery, BAT_DY);
+    const bat = layer(-1.3, -40, 'Batteria'), batg = new THREE.Group(); bat.add(batg);
+    // corpo crema a spigoli tondi, etichetta dalla scansione sul lato in vista, contatti dorati sul bordo alto
+    const BW = 37.4, BH = 52.4, BD = 6, BY = 2.6, bq = new THREE.Shape(), br = 1.2;
+    bq.moveTo(-BW / 2 + br, -BH / 2); bq.lineTo(BW / 2 - br, -BH / 2); bq.quadraticCurveTo(BW / 2, -BH / 2, BW / 2, -BH / 2 + br); bq.lineTo(BW / 2, BH / 2 - br); bq.quadraticCurveTo(BW / 2, BH / 2, BW / 2 - br, BH / 2); bq.lineTo(-BW / 2 + br, BH / 2); bq.quadraticCurveTo(-BW / 2, BH / 2, -BW / 2, BH / 2 - br); bq.lineTo(-BW / 2, -BH / 2 + br); bq.quadraticCurveTo(-BW / 2, -BH / 2, -BW / 2 + br, -BH / 2);
+    const crema = mat({ color: 0xd9d3c4, roughness: 0.5 }), bgeo = new THREE.ExtrudeGeometry(bq, { depth: BD - 0.8, bevelEnabled: true, bevelThickness: 0.4, bevelSize: 0.4, bevelOffset: -0.4, bevelSegments: 4 }).translate(0, 0, 0.4);
+    add(batg, new THREE.Mesh(bgeo, crema));
+    // scansione 400 x 628 px: la batteria occupa x 14-368, y 10-520, il resto e' ombra dello scanner
+    const bt = tex('battery_back.webp', 1, 1); bt.repeat.set(342 / 400, 498 / 628); bt.offset.set(20 / 400, 1 - 516 / 628);
+    const be = new THREE.Mesh(new THREE.PlaneGeometry(BW - 1, BH - 1).rotateY(Math.PI), mat({ map: bt, roughness: 0.5 })); be.position.z = -0.015; add(batg, be);
+    const oro = mat({ color: 0xe0b45c, metalness: 0.95, roughness: 0.28, envMapIntensity: 1.1 }), linea = mat({ color: 0x8f8a7e, roughness: 0.8 });
+    for (const [x, w] of [[-9.6, 3.6], [-3.6, 2.1], [-1.3, 2.1], [4, 3.6]]) { const o = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, 3.4), oro); o.position.set(x, BH / 2 + 0.01, BD / 2); batg.add(o); }
+    const rosa = new THREE.Mesh(new THREE.BoxGeometry(6, 0.08, 1.8), mat({ color: 0xd8174f, roughness: 0.6 })); rosa.position.set(10.6, BH / 2 + 0.01, BD / 2); batg.add(rosa);
+    for (const [w, h, x, y] of [[BW + 0.04, 0.02, 0, 0], [0.02, BH + 0.04, 0, 0]]) { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h ? (w > 1 ? BH + 0.04 : h) : h, 0.09), linea); o.position.set(x, y, BD * 0.66); if (w > 1) batg.add(o); }
+    batg.position.set(cb.cx, cb.cy + BY, 0);
 
     // Chassis bianco 14 mm: anello posteriore col vano batteria, piano centrale, anello frontale col vano PCB.
-    const ch = layer(1, -22, 'Chassis'), chg = new THREE.Group(); ch.add(chg);
-    const CP = P.chassis, white = mat({ color: 0xbfc2c5, roughness: 0.6 });
-    const batHole = grow(local(CP, P.battery, BAT_DY), 0.3);
+    const ch = layer(-0.6, -22, 'Chassis'), chg = new THREE.Group(); ch.add(chg);
+    const CP = P.chassis, white = mat({ color: 0xc2c4c8, roughness: 0.5 });
+    const cpc = bbox(CP.outline), hx = cpc.cx, hy = cpc.cy + BY, hw = BW / 2 + 0.5, hh = BH / 2 + 0.5, batHole = toPath([hx - hw, hy - hh, hx - hw, hy + hh, hx + hw, hy + hh, hx + hw, hy - hh], 1, 1, 0, 0, THREE.Path);
     // le facce degli anelli portano le scansioni dello chassis (uv delle ExtrudeGeometry = posizione in mm)
-    const chBack = mat({ map: tex('chassis_back.webp', CP.w, CP.h, true), roughness: 0.6 });
-    const chFront = mat({ map: tex('chassis_front.webp', CP.w, CP.h), roughness: 0.6 });
+    const chBack = mat({ map: tex('v2_chassis_back.webp', CP.w, CP.h, true), roughness: 0.6 });
+    const chFront = mat({ map: tex('v2_chassis_front.webp', CP.w, CP.h), roughness: 0.6 });
     const rear = toPath(CP.outline); rear.holes.push(batHole);
     add(chg, new THREE.Mesh(new THREE.ExtrudeGeometry(rear, { depth: 6, bevelEnabled: false, curveSegments: 2 }), [chBack, white]));
     const mid = new THREE.Group(); mid.position.z = 6; chg.add(mid);
-    slab(mid, CP, 'chassis', 6, 0xbfc2c5, { roughness: 0.6 });
+    slab(mid, CP, 'chassis', 4, 0xc2c4c8, { roughness: 0.6 });
     // il contorno del PCB sfiora quello dello chassis: il vano usa una parete fissa da 0,8 mm
-    add(chg, new THREE.Mesh(ring(CP.outline, 0.8, 12, 14, 0), [chFront, white]));
+    add(chg, new THREE.Mesh(ring(CP.outline, 0.8, 10, 14, 0), [chFront, white]));
     // linguette laterali dello chassis che si incastrano nelle pareti delle cover
     const cpb = bbox(CP.outline);
     // posizioni stimate dalle riprese del retro dello chassis
@@ -279,139 +377,149 @@ export function createPhone3D(container, { press, release, lcdCanvas = null, noM
       lug.position.set(sx > 0 ? cpb.x1 + 0.2 : cpb.x0 - 0.2, cpb.cy + y, 8); chg.add(lug);
     }
     center(chg, CP);
+    // levette ovali grigie: spuntano dai fianchi del telefono chiuso, si premono per staccare la cover
+    const bordoX = y => { let m = 0; for (let i = 0; i < C.outline.length; i += 2) if (Math.abs(C.outline[i + 1] - y) < 1) m = Math.max(m, C.outline[i] - cb.cx); return m; };
+    const nero = mat({ color: 0x15161a, roughness: 0.35 });
+    for (const sx of [-1, 1]) {
+      const R0 = 0.2 * cb.h / 2 - 0.35, yc = cb.cy - 0.35 * cb.h / 2, sh = new THREE.Shape(); sh.moveTo(-R0, 0);
+      for (let i = 0; i <= 40; i++) { const t = -1 + i / 20; sh.lineTo(t * R0, 6.25 * Math.sqrt(1 - t * t)); }
+      const g = new THREE.ExtrudeGeometry(sh, { depth: 2.4, bevelEnabled: true, bevelThickness: 0.5, bevelSize: 0.35, bevelOffset: -0.35, bevelSegments: 5 }), p = g.attributes.position;
+      // (lungo, alto, spessore) -> (y, z, x) seguendo la curva del fianco
+      for (let i = 0; i < p.count; i++) { const a = p.getX(i), z = p.getY(i), w = p.getZ(i), y = yc + a; p.setXYZ(i, cb.cx + sx * (bordoX(y) - 3.05 + w), y, z + 5.75 + 0.6); }
+      if (sx < 0) { const ix = g.index; if (!ix) { const q = p.array; for (let i = 0; i < q.length; i += 9) for (let k = 0; k < 3; k++) [q[i + 3 + k], q[i + 6 + k]] = [q[i + 6 + k], q[i + 3 + k]]; } }
+      g.computeVertexNormals(); add(ch, new THREE.Mesh(g, mat({ color: 0x969ba2, roughness: 0.5 })));
+      const f = new THREE.Shape(); f.moveTo(-2.6, -0.8); f.lineTo(-2.6, 0.8); f.lineTo(0.6, 0.8); f.quadraticCurveTo(2.2, 0.5, 2.8, 0); f.quadraticCurveTo(2.2, -0.5, 0.6, -0.8);
+      const fi = new THREE.Mesh(new THREE.ShapeGeometry(f, 10), new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.3, side: THREE.DoubleSide })); fi.rotation.set(0, Math.PI / 2, 0); fi.rotation.order = 'YXZ'; fi.rotation.set(0, sx * Math.PI / 2, Math.PI / 2 * 1);
+      fi.position.set(cb.cx + sx * (bordoX(yc) - 0.1), yc, 8.9 + 0.6); ch.add(fi);
+    }
+    // fondo: pannello con presa del caricatore, due contatti dorati e fori di auricolare e microfono
+    const pan = new THREE.Group(); pan.position.set(cb.cx, 0, 6.6 + 0.6); ch.add(pan);
+    const fondoY = x => { let b = 1e9, y = 0; for (let i = 0; i < C.outline.length; i += 2) { const d = Math.abs(C.outline[i] - cb.cx - x); if (C.outline[i + 1] < cb.cy && d < b) { b = d; y = C.outline[i + 1]; } } return y + 0.7; };
+    const pg2 = new THREE.BoxGeometry(37, 3, 7, 60, 1, 1); { const q = pg2.attributes.position; for (let i = 0; i < q.count; i++) q.setY(i, fondoY(q.getX(i)) + (q.getY(i) > 0 ? 3 : 0)); pg2.computeVertexNormals(); }
+    add(pan, new THREE.Mesh(pg2, mat({ color: 0xb4b2b0, roughness: 0.55 })));
+    if (!auri) {
+      const tondo = (x, r, m, y = -0.06) => { const o = new THREE.Mesh(new THREE.CircleGeometry(r, 32).rotateX(Math.PI / 2), m); o.position.set(x, fondoY(x) + y, 0); pan.add(o); };
+      const cromo = mat({ color: 0xd2d5d8, metalness: 1, roughness: 0.2, envMapIntensity: 1.2 });
+      tondo(-8.6, 1.95, cromo, -0.3); tondo(-8.6, 1.6, nero, -0.33); tondo(-8.6, 0.55, cromo, -0.36); tondo(2.6, 1.4, cromo); tondo(2.6, 1.15, nero, -0.09); tondo(8.8, 0.6, nero, -0.12);
+      for (const x of [-4.4, -1.7]) { const o = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.2, 4.6), oro); o.position.set(x, fondoY(x) + 0.02, 0); pan.add(o); }
+    }
+    // contatti a molla della SIM in rilievo sul retro dello chassis
+    for (const x of [-2.5, 0, 2.5]) for (const y of [-29, -36.6]) { const o = new THREE.Mesh(new THREE.CapsuleGeometry(0.55, 1.5, 4, 10), oro); o.position.set(cb.cx + x + 1, cb.cy + y, 0.05); o.scale.z = 0.55; ch.add(o); }
 
-    // Viti Torx T6 lunghe 7 mm, dal retro dello chassis: da smontato escono dai loro fori.
-    const sw = layer(1, -31, 'Viti Torx');
-    const screwMat = mat({ color: 0xa8aaae, metalness: 0.9, roughness: 0.28 });
-    const head = new THREE.CylinderGeometry(1.25, 1.1, 0.9, 32).rotateX(Math.PI / 2);
-    const shank = new THREE.CylinderGeometry(0.7, 0.7, 6.1, 24).rotateX(Math.PI / 2);
-    const thread = new THREE.TorusGeometry(0.72, 0.08, 6, 24);
-    const star = new THREE.MeshBasicMaterial({ color: 0x18181a, side: THREE.DoubleSide });
-    for (const [x, y] of [[-17.5, 47], [17.5, 47], [-18, -24], [18, -24], [-15, -50], [15, -50]]) {
-      const s = new THREE.Group(); s.position.set(x, y, -0.45);
-      add(s, new THREE.Mesh(head, screwMat));
-      const sh = new THREE.Mesh(shank, screwMat); sh.position.z = 0.45 + 3.05; s.add(sh);
-      for (let t = 0; t < 14; t++) { const r = new THREE.Mesh(thread, screwMat); r.position.z = 1.4 + t * 0.4; s.add(r); }
-      for (let a = 0; a < 3; a++) { const b = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.28), star); b.rotation.z = a * Math.PI / 3; b.position.z = -0.46; s.add(b); }
-      sw.add(s);
+    // Viti Torx T6 lunghe 7 mm: entrano dal davanti, sotto la tastiera, e stringono telaio del display e scheda sullo chassis.
+    const sw = layer(14.6, 22.5, 'Viti Torx');
+    const screwMat = mat({ color: 0xb9bcc0, metalness: 1, roughness: 0.27, envMapIntensity: 1.1 });
+    const head = new THREE.LatheGeometry([[0, 0], [0.62, 0], [0.62, 0.42], [0.7, 0.5], [1.12, 0.42], [1.35, 0.12], [1.35, -0.25], [0, -0.25]].map(([x, y]) => new THREE.Vector2(x, y - 0.5)), 36).rotateX(Math.PI / 2).translate(0, 0, 0.5);
+    const shank = new THREE.CylinderGeometry(0.62, 0.62, 6.1, 20).rotateX(Math.PI / 2);
+    // filetto elicoidale vero
+    const giri = 13, elica = new THREE.TubeGeometry(new (class extends THREE.Curve { getPoint(t, o = new THREE.Vector3()) { const a = t * giri * 2 * Math.PI; return o.set(Math.cos(a) * 0.68, Math.sin(a) * 0.68, -0.8 - t * 5.3); } })(), giri * 18, 0.1, 5);
+    const stella = new THREE.Shape(); for (let i = 0; i <= 72; i++) { const a = i / 72 * 2 * Math.PI, q = 0.56 + 0.1 * Math.cos(6 * a); stella[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q); }
+    const incavo = new THREE.ShapeGeometry(stella), buio = new THREE.MeshBasicMaterial({ color: 0x0b0b0d });
+    for (const [x, y] of [[-16.9, 47.9], [16.9, 47.9], [-18.6, -30.2], [18.6, -30.2], [-13.9, -49.8], [13.9, -49.8]]) {
+      const s = new THREE.Group(); s.position.set(cb.cx + x, cb.cy + y, 0.25);
+      add(s, new THREE.Mesh(head, screwMat)); const sh = new THREE.Mesh(shank, screwMat); sh.position.z = -3.3; s.add(sh); s.add(new THREE.Mesh(elica, screwMat));
+      const st = new THREE.Mesh(incavo, buio); st.position.z = 0.36; s.add(st); sw.add(s); viti.push(s);
     }
 
     // PCB verde 2 mm, a filo nel vano frontale dello chassis.
-    const pcb = layer(13, 6, 'Scheda (PCB)'), pg = new THREE.Group(); pcb.add(pg);
+    const pcb = layer(11.4, 6, 'Scheda (PCB)'), pg = new THREE.Group(); pcb.add(pg);
     slab(pg, P.pcb, 'pcb', 2, 0x2c4a2e, { roughness: 0.45, metalness: 0.15 });
     if (auri) schedaAuri(pg, P.pcb);
+    else {   // schermi in lamiera forata, alti 1,6 mm: portano la loro parte di scansione
+      const u = v => v / 415 * P.pcb.w, sm = new THREE.MeshStandardMaterial({ map: tex('v2_pcb_back.webp', P.pcb.w, P.pcb.h, true), color: 0xffffff, metalness: 0.55, roughness: 0.38, envMapIntensity: 1.1, side: THREE.BackSide }), lam = mat({ color: 0x9c9a92, metalness: 0.9, roughness: 0.38, envMapIntensity: 1 });
+      for (const q of [[[60, 40], [84, 18], [336, 18], [360, 48], [370, 156], [56, 156]], [[18, 164], [122, 164], [128, 222], [330, 222], [332, 172], [374, 172], [374, 400], [16, 400]], [[16, 412], [366, 412], [364, 700], [338, 730], [40, 726], [18, 700]]]) {
+        const f = toPath(q.flatMap(([x, y]) => [P.pcb.w / 2 - u(x), P.pcb.h / 2 - u(y)]));
+        const gq = new THREE.ExtrudeGeometry(f, { depth: 1.6, bevelEnabled: false }); gq.translate(0, 0, -1.6); add(pg, new THREE.Mesh(gq, [new THREE.MeshBasicMaterial({ visible: false }), lam]));
+        const c = new THREE.Mesh(new THREE.ShapeGeometry(f), sm); c.position.z = -1.62; add(pg, c);
+      }
+    }
     center(pg, P.pcb);
 
     // Display 2 mm: telaio UI che lo regge e modulo LCD vivo.
-    const ui = layer(15, 17, 'Display'), ug = new THREE.Group(); ui.add(ug);
+    const ui = layer(13.4, 17, 'Display'), ug = new THREE.Group(); ui.add(ug);
     slab(ug, P.ui_frame, 'ui_frame', 1, 0xe8e8e8, { roughness: 0.55 });
     center(ug, P.ui_frame);
     lcdTex = new THREE.CanvasTexture(lcdCanvas || document.getElementById('lcd'));
     lcdTex.colorSpace = THREE.SRGBColorSpace;
     const lw = CW * 0.6846, lh = CH * 0.2101, lx = -CW / 2 + CW * (0.1524 + 0.6846 / 2), ly = CH / 2 - CH * (0.2601 + 0.2101 / 2);
-    // modulo LCD tutto sotto la faccia della cover (che sta a 17): cornice scura e vetro a 16,6
-    const metal = mat({ color: 0xb8bcc2, metalness: 0.7, roughness: 0.4 }), dark = mat({ color: 0x0c0d0f, roughness: 0.9 });
-    const lcdBox = new THREE.Mesh(new THREE.BoxGeometry(lw + 0.8, lh + 0.8, 1.5), [metal, metal, metal, metal, dark, dark]);
-    lcdBox.position.set(lx, ly, 0.85); ui.add(lcdBox);
-    // fondo nero attorno al vetro: negli angoli della finestra non deve vedersi il telaio bianco
-    const surround = new THREE.Mesh(new THREE.PlaneGeometry(lw + 8, lh + 10), dark);
-    surround.position.set(lx, ly - 1, 1.3); ui.add(surround);
-    // vetro 0,2 mm sopra il fondo del modulo: a 0,01 mm i due piani si contendevano i pixel (diagonale chiaro/scuro)
-    const lcd = new THREE.Mesh(new THREE.PlaneGeometry(lw, lh), new THREE.MeshBasicMaterial({ map: lcdTex, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
-    lcd.position.set(lx, ly, 1.8); ui.add(lcd);
+    // modulo LCD: cornice metallica, vetro col margine verde-grigio attorno ai punti, tutto sotto la finestra della cover
+    const metal = mat({ color: 0xc4c8cd, metalness: 0.9, roughness: 0.32, envMapIntensity: 1 }), dark = mat({ color: 0x0c0d0f, roughness: 0.6 });
+    const lcdBox = new THREE.Mesh(new THREE.BoxGeometry(lw + 3.4, lh + 3.4, 2), [metal, metal, metal, metal, dark, dark]);
+    lcdBox.position.set(lx, ly, 1.6); add(ui, lcdBox);
+    const vetro = new THREE.Mesh(new THREE.PlaneGeometry(lw + 1.6, lh + 1.6), new THREE.MeshBasicMaterial({ map: lcdTex }));
+    // tutto il margine pesca il pixel d'angolo del display: stesso verde e stessa retroilluminazione, anche nelle copie sul banco
+    for (let i = 0; i < 4; i++) vetro.geometry.attributes.uv.setXY(i, 0.003, 0.997);
+    vetro.position.set(lx, ly, 2.62); ui.add(vetro);
+    const lcd = new THREE.Mesh(new THREE.PlaneGeometry(lw * 0.945, lh * 0.945), new THREE.MeshBasicMaterial({ map: lcdTex }));
+    lcd.position.set(lx, ly, 2.68); ui.add(lcd);
 
     // Tappetino in gomma 1 mm e tasti rialzati di 2 mm che escono di 1 mm dai fori della cover.
-    const km = layer(16, 28, 'Tastierino');
-    // pellicola azzurra trasparente sotto tutti i tasti: costruita attorno ai fori, cosi' i tasti ci stanno sempre sopra
-    const hb = C.holes.reduce((a, h) => { const b = bbox(h); return { x0: Math.min(a.x0, b.x0), x1: Math.max(a.x1, b.x1), y0: Math.min(a.y0, b.y0), y1: Math.max(a.y1, b.y1) }; }, { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 });
-    const mx0 = hb.x0 - 1.8, mx1 = hb.x1 + 1.8, my0 = hb.y0 - 1.8, my1 = hb.y1 + 1.8, mr = 5, film = new THREE.Shape();
-    film.moveTo(mx0 + mr, my0); film.lineTo(mx1 - mr, my0); film.quadraticCurveTo(mx1, my0, mx1, my0 + mr); film.lineTo(mx1, my1 - mr); film.quadraticCurveTo(mx1, my1, mx1 - mr, my1);
-    film.lineTo(mx0 + mr, my1); film.quadraticCurveTo(mx0, my1, mx0, my1 - mr); film.lineTo(mx0, my0 + mr); film.quadraticCurveTo(mx0, my0, mx0 + mr, my0);
-    add(km, new THREE.Mesh(new THREE.ExtrudeGeometry(film, { depth: 1, bevelEnabled: false, curveSegments: 8 }), mat({ color: 0x9fc6ee, transparent: true, opacity: 0.55, roughness: 0.25, depthWrite: false })));
-    const faceTex = tex('front_cover_front.webp', CW, CH);
-    const keyMat = mat({ color: 0xbfc4cb, roughness: 0.32, metalness: 0.55 });
-    // scritte dei tasti ridisegnate pulite (la scansione le aveva tagliate dai bordi dei fori)
-    const LABELS = { '1': ['1', 'oo'], '2': ['2', 'abc'], '3': ['3', 'def'], '4': ['4', 'ghi'], '5': ['5', 'jkl'], '6': ['6', 'mno'], '7': ['7', 'pqrs'], '8': ['8', 'tuv'], '9': ['9', 'wxyz'], '*': ['*', '+'], '0': ['0', '_'], '#': ['#', ''], c: ['C', ''], up: ['▲', ''], down: ['▼', ''] };
-    const labelTex = (k, w, h) => {
-      const cv = document.createElement('canvas'), s = 64; cv.width = Math.round(w * s); cv.height = Math.round(h * s);
-      const x = cv.getContext('2d'); x.fillStyle = '#16181c'; x.textBaseline = 'middle';
-      if (k === 'navi') { x.fillStyle = '#3fb7d8'; x.beginPath(); x.ellipse(cv.width / 2, cv.height * 0.55, cv.width * 0.3, cv.height * 0.09, 0, 0, 7); x.fill(); }
-      else if (k === 'updown') { x.textAlign = 'center'; x.font = `bold ${cv.height * 0.32}px Arial`; x.fillText('▲', cv.width * 0.62, cv.height * 0.32); x.fillText('▼', cv.width * 0.42, cv.height * 0.7); }
-      else { const [a, b] = LABELS[k] || ['', '']; x.textAlign = 'right'; x.font = `bold ${cv.height * 0.8}px Arial`; x.fillText(a, cv.width * (b ? 0.5 : 0.62), cv.height * 0.52); x.textAlign = 'left'; x.font = `bold ${cv.height * 0.4}px Arial`; x.fillText(b, cv.width * 0.53, cv.height * 0.62); }
-      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return t;
+    const km = layer(14.4, 28, 'Tastierino');
+    // foglio di silicone traslucido con un'ombra attorno ai tasti, e due spalline laterali che lo centrano
+    const TK = Object.entries(V2.tasti), cresci = (p, d) => { const n = p.length / 2, o = []; for (let i = 0; i < n; i++) { const a = (i + n - 1) % n, c = (i + 1) % n, x = p[2 * c] - p[2 * a], y = p[2 * c + 1] - p[2 * a + 1], l = Math.hypot(x, y) || 1; o.push(p[2 * i] - y / l * d, p[2 * i + 1] + x / l * d); } return o; };
+    const mm = TK.map(([, h]) => bbox(h)).reduce((a, b) => ({ x0: Math.min(a.x0, b.x0), x1: Math.max(a.x1, b.x1), y0: Math.min(a.y0, b.y0), y1: Math.max(a.y1, b.y1) }));
+    const mx0 = mm.x0 - 1.6, mx1 = mm.x1 + 1.6, my0 = mm.y0 - 2.4, my1 = mm.y1 + 1, mr = 4, film = new THREE.Shape();
+    film.moveTo(mx0 + mr, my0); film.lineTo(mx1 - mr, my0); film.quadraticCurveTo(mx1, my0, mx1, my0 + mr); film.lineTo(mx1, my1 - 14); film.quadraticCurveTo(mx1 - 1, my1 - 2, mx1 - 12, my1);
+    film.lineTo(mx0 + 12, my1); film.quadraticCurveTo(mx0 + 1, my1 - 2, mx0, my1 - 14); film.lineTo(mx0, my0 + mr); film.quadraticCurveTo(mx0, my0, mx0 + mr, my0);
+    const fw = mx1 - mx0, fh = my1 - my0, fc = document.createElement('canvas'); fc.width = Math.round(fw * 12); fc.height = Math.round(fh * 12);
+    { const x = fc.getContext('2d'); x.fillStyle = '#c3cbd4'; x.fillRect(0, 0, fc.width, fc.height); x.filter = 'blur(5px)'; x.fillStyle = '#0b0d11';
+      for (const [, h] of TK) { x.beginPath(); for (let i = 0; i < h.length; i += 2) x.lineTo((h[i] - mx0) * 12, (my1 - h[i + 1]) * 12); x.closePath(); x.fill(); x.lineWidth = 14; x.strokeStyle = '#0b0d11'; x.stroke(); } }
+    const ft = new THREE.CanvasTexture(fc); ft.colorSpace = THREE.SRGBColorSpace; ft.repeat.set(1 / fw, 1 / fh); ft.offset.set(-mx0 / fw, -my0 / fh); ft.anisotropy = 8;
+    const gomma = { roughness: 0.38, transparent: true, opacity: 0.94, clearcoat: 0.3 };
+    add(km, new THREE.Mesh(new THREE.ExtrudeGeometry(film, { depth: 0.9, bevelEnabled: false, curveSegments: 8 }), [new THREE.MeshPhysicalMaterial({ map: ft, ...gomma, envMapIntensity: 0.5 }), new THREE.MeshPhysicalMaterial({ color: 0xb9c3cf, ...gomma })]));
+    // sotto ogni tasto il pistoncino che schiaccia la cupola del PCB
+    const pist = new THREE.CylinderGeometry(1.5, 1.7, 0.8, 24).rotateX(Math.PI / 2), pm = new THREE.MeshPhysicalMaterial({ color: 0xd5dde6, ...gomma });
+    const faceTex = tex('v2_fronte.webp', CW, CH);
+    const ty = V2.tastiY, kt = tex('v2_tasti.webp', CW, ty[1] - ty[0]); kt.offset.set(0.5, (ty[1] - CH / 2) / (ty[1] - ty[0]));
+    // argento perlato: vernice metallizzata sotto un trasparente. Il colore 0xbfc4cb identifica i tasti anche in banco3d.js
+    const keyMat = new THREE.MeshPhysicalMaterial({ color: 0xbfc4cb, map: kt, roughness: 0.36, metalness: 0.3, clearcoat: 0.3, clearcoatRoughness: 0.2, envMapIntensity: 0.72 });
+    // tasto = anelli dal contorno alla cima: fianco dritto, spalla tonda, cupola che segue la curva della cover
+    const tasto = (p, alto, cupola, spalla) => {
+      const b = bbox(p), n = p.length / 2, pos = [], uv = [], ix = [], J = 14;
+      const zf = (x, y) => fronteZ((x - cb.cx) / (cb.w / 2), (y - cb.cy) / (cb.h / 2)) - 14.4 + alto;
+      const riga = (f, z) => { for (let i = 0; i < n; i++) { const x = b.cx + (p[2 * i] - b.cx) * f, y = b.cy + (p[2 * i + 1] - b.cy) * f; pos.push(x, y, z(x, y)); uv.push(x, y); } };
+      riga(1.02, () => 0.8); riga(1, (x, y) => zf(x, y) - spalla);
+      for (let j = 0; j <= J; j++) { const t = j / J, f = 1 - t; riga(f, (x, y) => zf(x, y) + cupola * (1 - f * f) - spalla * (1 - Math.sqrt(1 - Math.max(0, (f - 0.72) / 0.28) ** 2))); }
+      const R = pos.length / 3 / n; for (let r = 0; r < R - 1; r++) for (let i = 0; i < n; i++) { const a = r * n + i, c = r * n + (i + 1) % n; ix.push(a, a + n, c, c, a + n, c + n); }
+      if (p.reduce((s, _, i) => i % 2 ? s : s + p[i] * p[(i + 3) % p.length] - p[(i + 2) % p.length] * p[i + 1], 0) > 0) for (let i = 0; i < ix.length; i += 3) [ix[i + 1], ix[i + 2]] = [ix[i + 2], ix[i + 1]];
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals(); return g;
     };
-    // tasti: contorno liscio, bordo molto arrotondato e cupola di 0,5 mm come i tasti veri
-    for (const h of C.holes) {
-      const sh = smooth(h, 96, 2, 2), b = bbox(sh), d = 0.35, r = 0.8;
-      let k = keyAt((b.cx / CW + 0.5) * 853, (0.5 - b.cy / CH) * 1999);
-      if (k === 'up' || k === 'down') k = 'updown';
-      const g = new THREE.ExtrudeGeometry(toPath(sh, (b.w - 2 * (d + r)) / b.w, (b.h - 2 * (d + r)) / b.h, b.cx, b.cy), { depth: 2 - 2 * r, bevelEnabled: true, bevelThickness: r, bevelSize: r, bevelSegments: 8, curveSegments: 3 });
-      g.translate(0, 0, 1 + r);
-      const p = g.attributes.position;
-      for (let i = 0; i < p.count; i++) {
-        const z = p.getZ(i);
-        if (z > 2) { const u = (p.getX(i) - b.cx) / (b.w / 2), v = (p.getY(i) - b.cy) / (b.h / 2); p.setZ(i, z + 0.5 * Math.max(0, 1 - u * u - v * v) * (z - 2)); }
-      }
-      g.computeVertexNormals();
-      keyMeshes.push(add(km, new THREE.Mesh(g, keyMat)));
-      // etichetta sulla sommita' della cupola (al centro la cupola e' piatta entro 0,1 mm)
-      // etichetta piegata sulla stessa cupola, 0,03 mm sopra
-      const lw2 = b.w * 0.7, lh2 = b.h * 0.7, lg = new THREE.PlaneGeometry(lw2, lh2, 12, 12), lp = lg.attributes.position;
-      for (let i = 0; i < lp.count; i++) { const u = lp.getX(i) / (b.w / 2), v = lp.getY(i) / (b.h / 2); lp.setZ(i, 3.03 + 0.5 * Math.max(0, 1 - u * u - v * v)); }
-      const lab = new THREE.Mesh(lg, new THREE.MeshBasicMaterial({ map: labelTex(k, lw2, lh2), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
-      lab.position.set(b.cx, b.cy, 0); km.add(lab);
+    for (const [k, h] of TK) {
+      const cor = k === 'navi' || k === 'c' || k === 'updown', b = bbox(h);
+      keyMeshes.push(add(km, new THREE.Mesh(tasto(h, cor ? 0.25 : 0.35, cor ? 0.35 : 0.75, cor ? 0.45 : 0.6), keyMat)));
+      const q = new THREE.Mesh(pist, pm); q.position.set(b.cx, b.cy, -0.35); km.add(q);
     }
 
     // Cover frontale: scatola da 9 mm con fori dei tasti, finestra LCD e targhetta AurI, tasto Power in alto.
     const front = layer(0, 48, 'Cover frontale');
-    const faceShape = toPath(C.outline);
-    for (const h of C.holes) faceShape.holes.push(toPath(h, 1, 1, 0, 0, THREE.Path));
-    const wx0 = lx - lw / 2, wy0 = ly - lh / 2, r = 1.2, win = new THREE.Path();
-    win.moveTo(wx0 + r, wy0); win.lineTo(wx0 + lw - r, wy0); win.quadraticCurveTo(wx0 + lw, wy0, wx0 + lw, wy0 + r); win.lineTo(wx0 + lw, wy0 + lh - r); win.quadraticCurveTo(wx0 + lw, wy0 + lh, wx0 + lw - r, wy0 + lh);
-    win.lineTo(wx0 + r, wy0 + lh); win.quadraticCurveTo(wx0, wy0 + lh, wx0, wy0 + lh - r); win.lineTo(wx0, wy0 + r); win.quadraticCurveTo(wx0, wy0, wx0 + r, wy0);
-    faceShape.holes.push(win);
-    const T = 1;
-    // faccia curva: griglia fitta piegata, fori e finestra li ritaglia l'alpha della scansione
-    const fb = { ...cb, w: CW, h: CH, cx: 0, cy: 0 };
-    const rmTex = tex('front_cover_rm.webp', CW, CH, false, false);
-    const faceMat = mat({ map: faceTex, roughnessMap: rmTex, metalnessMap: rmTex, roughness: 1, metalness: 1, alphaTest: 0.5, envMapIntensity: 0.5 });
-    coverFace = add(front, new THREE.Mesh(bend(grid(fb), cb, (x, y) => frontZ(x, y, FACE)), faceMat));
-    // interno scuro con gli stessi fori: la scansione interna ha macchie di luce passata dai fori
-    const cin = new THREE.Mesh(bend(grid(fb), cb, (x, y) => frontZ(x, y, FACE - T)), mat({ map: faceTex, color: 0x2a2f3a, alphaTest: 0.5, roughness: 0.85, side: THREE.BackSide }));
-    add(front, cin);
-    add(front, new THREE.Mesh(bend(ring(C.outline, 1, 9, FACE, 0.45), cb, wallZ), blue));
-    // spessore di 1 mm sui bordi di fori e finestra
-    for (const h of [...C.holes, win.getPoints(4).flatMap(p => [p.x, p.y])]) {
-      const s = grow(h, 0.35, THREE.Shape); s.holes.push(toPath(h, 1, 1, 0, 0, THREE.Path));
-      const g = new THREE.ExtrudeGeometry(s, { depth: T, bevelEnabled: false, curveSegments: 3 }); g.translate(0, 0, FACE - T);
-      add(front, new THREE.Mesh(bend(g, cb, frontZ), blue));
-    }
+    const T = 1.1, rmTex = tex('v2_fronte_rm.webp', CW, CH, false, false);
+    const gf = guscio(C.outline, cb, fronteZ, 1), gfi = guscio(C.outline, cb, fronteZ, 1, { rx: 3.4, rz: 3.8, dentro: T });
+    const faceMat = plastica({ map: faceTex, normalMap: tex('v2_fronte_n.webp', CW, CH, false, false), roughnessMap: rmTex, metalnessMap: rmTex, roughness: 1, metalness: 1, alphaTest: 0.5, alphaToCoverage: true });
+    coverFace = add(front, new THREE.Mesh(gf.faccia, faceMat)); add(front, new THREE.Mesh(gf.fianco, blue));
+    const dentroM = o => mat({ color: 0x1d2639, roughness: 0.55, side: THREE.BackSide, envMapIntensity: 0.4, ...o });
+    const maschera = tex('v2_fronte.webp', CW, CH), internoF = dentroM({ map: maschera, color: 0x8894ad, alphaTest: 0.5, alphaToCoverage: true });
+    // dentro la cornice non e' argento: si usa solo la trasparenza dei fori
+    internoF.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#ifdef USE_MAP\n diffuseColor = vec4(vec3(0.013, 0.02, 0.043), texture2D(map, vMapUv).a);\n#endif'); };
+    add(front, new THREE.Mesh(gfi.faccia, internoF)); add(front, new THREE.Mesh(gfi.fianco, dentroM()));
+    const fessura = new THREE.MeshStandardMaterial({ color: 0x141b2d, roughness: 0.6, side: THREE.DoubleSide, envMapIntensity: 0.4 }), argento = new THREE.MeshStandardMaterial({ color: 0xa9abab, roughness: 0.4, side: THREE.DoubleSide, envMapIntensity: 0.4 });
+    for (const [k, h] of Object.entries(V2.fori)) add(front, new THREE.Mesh(bordo(h, cb, fronteZ, 0.02, T), k === 'c' || k === 'updown' ? argento : fessura));
+    add(front, new THREE.Mesh(bordo(V2.finestra, cb, fronteZ, 0.02, T + 0.5), fessura));
     // sui fianchi della cover: incavo ovale chiaro e sotto tre feritoie orizzontali (dalle foto laterali)
     const edgeX = y => { let m = 0; for (let i = 0; i < C.outline.length; i += 2) if (Math.abs(C.outline[i + 1] - y) < 2) m = Math.max(m, Math.abs(C.outline[i])); return m; };
-    const slotMat = mat({ color: 0x0b0d12, roughness: 0.9 }), gripMat = mat({ color: 0x141b2e, roughness: 0.8, envMapIntensity: 0.15 });
-    // dietro i fori della faccia (es. microfono in basso) non deve vedersi il telaio bianco
-    const bk = { x0: cb.x0, x1: cb.x1, y0: cb.y0, y1: cb.y0 + 12 };
-    Object.assign(bk, { w: bk.x1 - bk.x0, h: bk.y1 - bk.y0, cx: (bk.x0 + bk.x1) / 2, cy: (bk.y0 + bk.y1) / 2 });
-    const backing = new THREE.Mesh(bend(clip(grid(bk, 60, 20), insetPts(C.outline, 1.2)), cb, (x, y) => frontZ(x, y, FACE - T) - 0.12), mat({ color: 0x07080b, roughness: 1, side: THREE.DoubleSide }));
-    front.add(backing);
-    for (const sx of [-1, 1]) {
-      const gy = cb.cy - 0.26 * cb.h / 2;
-      const grip = new THREE.Mesh(new THREE.CircleGeometry(1, 40).scale(2.6, 7, 1).rotateY(sx * Math.PI / 2), gripMat);
-      grip.position.set(sx * (edgeX(gy) + 0.05), gy, 10.5); front.add(grip);
-      for (let i = 0; i < 3; i++) {
-        const y = -36.5 - i * 1.7;
-        const slot = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.55, 3), slotMat);
-        slot.position.set(sx * (edgeX(y) + 0.05), y, 8.6); front.add(slot);
-      }
+    // tre tacche vere sull'ala della cover, accanto ai tasti in basso
+    const slotMat = mat({ color: 0x05060a, roughness: 0.9, envMapIntensity: 0.1 });
+    for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) {
+      const y = cb.cy - (0.63 + i * 0.045) * cb.h / 2, slot = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.7, 3.7), slotMat);
+      slot.position.set(cb.cx + sx * (edgeX(y) - 0.1), y, 7.65); front.add(slot);
     }
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(lw, lh), new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.08, roughness: 0.05, envMapIntensity: 1.2, depthWrite: false }));
-    glass.position.set(lx, ly, FACE - 0.5); front.add(glass);
-    // Power: ovale scuro centrato sullo spessore, come nella foto dall'alto
-    power = new THREE.Mesh(new THREE.CapsuleGeometry(2.6, 9, 6, 24).rotateZ(Math.PI / 2).scale(1, 0.45, 1), mat({ color: 0x2a2c31, roughness: 0.7 }));
-    // sta nel bordo alto del coperchio (dalla foto dall'alto), non nella cover frontale
-    power.position.set(back.children[0].worldToLocal(new THREE.Vector3(0, 0, 0)).x * 0, cb.y1 - 0.4, 9.5);
-    power.position.sub(back.children[0].position); add(back.children[0], power);
-    applyExplode(); invalidate();
+    // vetro della finestra: segue la curva della cover, aggiunge solo i riflessi
+    const gb = bbox(V2.finestra), vg = grid({ ...gb }, 24, 24);
+    const glass = new THREE.Mesh(bend(clip(vg, V2.finestra), cb, (x, y) => fronteZ(x, y) - 0.5), new THREE.MeshPhysicalMaterial({ color: 0x000000, transparent: true, blending: THREE.AdditiveBlending, roughness: 0.06, envMapIntensity: 0.55, depthWrite: false }));
+    front.add(glass);
+    // Power: ovale di gomma nera montato in testa allo chassis, esce tra le due cover
+    power = new THREE.Mesh(new THREE.CapsuleGeometry(2.3, 10, 8, 28).rotateZ(Math.PI / 2).scale(1, 0.62, 1), mat({ color: 0x17181b, roughness: 0.75 }));
+    power.position.set(0, cb.y1 - 0.75, 8.6 + 0.6); add(ch, power);
+    applyExplode(); costruito = true; tempi.geometria = Math.round(performance.now() - tempi.t0); mostra(); invalidate();
   }
 
   // ---- Scheda NUOVA di AurI (lato componenti, verso lo chassis): stessa sagoma dell'originale, lato tasti identico.
@@ -535,8 +643,40 @@ export function createPhone3D(container, { press, release, lcdCanvas = null, noM
     const tongue = new THREE.Mesh(new THREE.BoxGeometry(6.6, 3, 0.7), black); tongue.position.set(0, yb + 0.9, -uh / 2 - 0.05); usb.add(tongue);
   }
 
+  // Base: piatto girevole da still-life, feltro scuro e ghiera d'alluminio, con l'ombra di contatto sotto il telefono.
+  const base = new THREE.Group(); let ombra;
+  if (conBase) {
+    const Y = -CH / 2 + 0.3, felt = document.createElement('canvas'); felt.width = felt.height = 1024;
+    { const x = felt.getContext('2d'); x.fillStyle = '#3b4048'; x.fillRect(0, 0, 1024, 1024); const im = x.getImageData(0, 0, 1024, 1024), a = im.data; for (let i = 0; i < a.length; i += 4) { const n = (Math.random() - 0.5) * 26; a[i] += n; a[i + 1] += n; a[i + 2] += n; } x.putImageData(im, 0, 0);
+      x.globalAlpha = 0.1; for (let i = 0; i < 9000; i++) { const X = Math.random() * 1024, Z = Math.random() * 1024, t = Math.random() * 7; x.strokeStyle = i % 2 ? '#8b929c' : '#0c0e12'; x.beginPath(); x.moveTo(X, Z); x.quadraticCurveTo(X + 6 * Math.cos(t), Z + 6 * Math.sin(t), X + 11 * Math.cos(t + 0.8), Z + 11 * Math.sin(t + 0.8)); x.stroke(); } }
+    const ft = new THREE.CanvasTexture(felt); ft.colorSpace = THREE.SRGBColorSpace; ft.anisotropy = 8;
+    const piano = new THREE.Mesh(new THREE.CircleGeometry(84, 128).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: ft, bumpMap: ft, bumpScale: 0.6, roughness: 0.96, envMapIntensity: 0.55, transparent: true })); piano.position.y = Y; piano.receiveShadow = true; base.add(piano);
+    const pr = [[84, -0.3], [84.2, 0.5], [84.8, 0.8], [87.2, 0.8], [88, 0.3], [88.2, -0.4], [88.2, -5], [87.6, -5.8], [70, -6]].map(([a, b]) => new THREE.Vector2(a, b));
+    const ghiera = new THREE.Mesh(new THREE.LatheGeometry(pr.reverse(), 160), new THREE.MeshStandardMaterial({ color: 0x9da2a8, metalness: 1, roughness: 0.3, envMapIntensity: 0.9, transparent: true, side: THREE.DoubleSide })); ghiera.position.y = Y; ghiera.castShadow = ghiera.receiveShadow = true; base.add(ghiera);
+    const oc = document.createElement('canvas'); oc.width = 256; oc.height = 256; { const x = oc.getContext('2d'); x.filter = 'blur(16px)'; x.fillStyle = '#000'; x.beginPath(); x.roundRect(52, 60, 152, 136, 40); x.fill(); x.filter = 'blur(5px)'; x.globalAlpha = 0.75; x.beginPath(); x.roundRect(70, 82, 116, 92, 30); x.fill(); }
+    ombra = new THREE.Mesh(new THREE.PlaneGeometry(72, 38).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(oc), transparent: true, depthWrite: false })); ombra.position.set(0, Y + 0.05, 7); base.add(ombra);
+    scene.add(base);
+  }
+  // guardando da sotto la base svanisce, cosi' non copre il telefono
+  function sfumaBase() {
+    if (!conBase) return;
+    const d = camera.position.clone().sub(controls.target).normalize().y, a = Math.min(1, Math.max(0, (d + 0.16) / 0.12));
+    base.visible = a > 0.01; for (const m of base.children) m.material.opacity = m === ombra ? !telefono.visible ? 0 : a * (1 - 0.75 * Math.min(1, explode * 4)) : a;
+  }
+
+  // Smontaggio nell'ordine vero. Ogni pezzo ha il suo tempo [inizio, fine] dentro lo 0-1 del cursore:
+  // il coperchio scorre verso il basso e si apre, esce la batteria; poi cover, tastierino, viti che si svitano, display, scheda, chassis.
+  const TEMPI = { 'Coperchio': [0, 0.34], 'Batteria': [0.18, 0.5], 'Cover frontale': [0.3, 0.66], 'Tastierino': [0.42, 0.76], 'Viti Torx': [0.52, 0.86], 'Display': [0.64, 0.93], 'Scheda (PCB)': [0.74, 1], 'Chassis': [0.5, 0.9] };
+  const quanto = (g, e) => { const [a, b] = TEMPI[g.userData.name] || [0, 1]; return sstep(a, b, e); };
+  const posa = (g, e, v = new THREE.Vector3()) => {
+    const t = quanto(g, e), n = g.userData.name; v.set(0, 0, g.userData.z + g.userData.spread * t);
+    if (n === 'Coperchio') { v.z = g.userData.z + g.userData.spread * sstep(0.22, 1, t); v.y = -9 * sstep(0, 0.3, t) * (1 - sstep(0.55, 1, t)); }
+    if (n === 'Batteria') v.y = -5 * Math.sin(Math.PI * Math.min(1, t * 1.15)) * (t < 0.87 ? 1 : 0);
+    return v;
+  };
+
   // posizione = livello nella pila + smontaggio + spostamento a mano del singolo pezzo
-  const applyExplode = () => { for (const g of layers) g.position.set(0, 0, g.userData.z + g.userData.spread * explode).add(g.userData.off); };
+  const applyExplode = () => { renderer.shadowMap.needsUpdate = true; for (const g of layers) posa(g, explode, g.position).add(g.userData.off); const giro = quanto({ userData: { name: 'Viti Torx' } }, explode) * Math.PI * 14; for (const s of viti) s.rotation.z = giro; };
 
   // Il canvas riempie lo stage, centrato come #phone: a Smonta 0 la faccia frontale coincide col box 2D.
   const phoneEl = document.getElementById('phone'), stageEl = document.getElementById('stage');
@@ -570,9 +710,9 @@ export function createPhone3D(container, { press, release, lcdCanvas = null, noM
     requestAnimationFrame(loop);
     if (!visible) return;
     if (anim) {
-      const t = Math.min(1, (now - anim.t0) / 650), e = t * t * (3 - 2 * t);
+      const t = Math.min(1, (now - anim.t0) / (anim.k !== 1 ? 1300 : 650)), e = t * t * (3 - 2 * t);
       camera.quaternion.slerpQuaternions(anim.q0, anim.q1, e);
-      camera.position.set(0, 0, 1).applyQuaternion(camera.quaternion).multiplyScalar(dist).add(TARGET);
+      camera.position.set(0, 0, 1).applyQuaternion(camera.quaternion).multiplyScalar(dist * (anim.k0 + (anim.k - anim.k0) * e)).add(TARGET);
       camera.up.set(0, 1, 0).applyQuaternion(camera.quaternion);
       if (t === 1) { anim = null; controls.enabled = true; controls.update(); }
       needs = true;
@@ -593,22 +733,33 @@ export function createPhone3D(container, { press, release, lcdCanvas = null, noM
       if (Math.abs(g.scale.x - want) > 1e-3) { g.scale.setScalar(g.scale.x + (want - g.scale.x) * 0.25); needs = true; }
     }
     if (explode !== explodeTarget) {
-      explode = Math.abs(explodeTarget - explode) < 1e-3 ? explodeTarget : explode + (explodeTarget - explode) * 0.15;
+      { const d = explodeTarget - explode, p = Math.max(0.0004, Math.min(0.05, (now - (ultimo || now)) / 1000) / 2.6); explode = Math.abs(d) <= p ? explodeTarget : explode + Math.sign(d) * p; }
       applyExplode(); needs = true;
     }
     if (lcdTex && now - lastLcd > 66) { lastLcd = now; lcdTex.needsUpdate = true; needs = true; }
-    if (needs) { needs = false; composer.render(); drawMap(); }
+    if (needs && ultimo) adatta(now - ultimo);
+    ultimo = now;
+    if (needs) { needs = false; sfumaBase(); composer.render(); drawMap(); }
   }
   requestAnimationFrame(loop);
 
   // direzione della camera e vettore "su" per ogni vista
   const VIEWS = { fronte: [[0, 0, 1], [0, 1, 0]], retro: [[0, 0, -1], [0, 1, 0]], destra: [[1, 0, 0], [0, 1, 0]], sinistra: [[-1, 0, 0], [0, 1, 0]], alto: [[0, 1, 0], [0, 0, -1]], sotto: [[0, -1, 0], [0, 0, 1]], tre4: [[0.62, 0.32, 0.72], [0, 1, 0]], dietro34: [[-0.55, 0.3, -0.78], [0, 1, 0]] };
-  function view(name) {
+  // smontando da davanti (o da dietro) i pezzi si coprono: la vista gira di tre quarti e arretra quanto basta
+  VIEWS.smontato = [[0.8, 0.34, 0.5], [0, 1, 0]]; VIEWS.smontatoR = [[0.8, 0.3, -0.5], [0, 1, 0]];
+  function smonta(v) {
+    const prima = explodeTarget; explodeTarget = v;
+    const d = camera.position.clone().sub(controls.target).normalize();
+    if (v > 0.45 && prima <= 0.45 && Math.abs(d.z) > 0.72) view(d.z > 0 ? 'smontato' : 'smontatoR', Math.max(1.15, 1.32 / Math.max(0.3, camera.aspect) * 0.76));
+    else if (v < 0.05 && prima >= 0.05 && camera.position.distanceTo(controls.target) > dist * 1.05) view('tre4');
+    invalidate();
+  }
+  function view(name, k = 1) {
     const [dir, up] = VIEWS[name];
     const m = new THREE.Matrix4().lookAt(new THREE.Vector3(...dir), new THREE.Vector3(), new THREE.Vector3(...up));
     controls.target.copy(TARGET);
     controls.enabled = false;
-    anim = { t0: performance.now(), q0: camera.quaternion.clone(), q1: new THREE.Quaternion().setFromRotationMatrix(m) };
+    anim = { t0: performance.now(), k0: camera.position.distanceTo(controls.target) / dist, k, q0: camera.quaternion.clone(), q1: new THREE.Quaternion().setFromRotationMatrix(m) };
   }
 
   const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
@@ -723,7 +874,7 @@ export function createPhone3D(container, { press, release, lcdCanvas = null, noM
       localBox.set(g, new THREE.Box3().setFromObject(g).expandByScalar(-0.3));
       g.position.copy(p); g.quaternion.copy(q); g.scale.copy(sc); g.updateMatrixWorld(true);
     }
-    return localBox.get(g).clone().translate(new THREE.Vector3(0, 0, g.userData.z + g.userData.spread * explode));
+    return localBox.get(g).clone().translate(posa(g, explode));
   };
   const nested = (A, B) => restBox(A).intersectsBox(restBox(B));
   let lastPhys = 0;
@@ -801,7 +952,7 @@ export function createPhone3D(container, { press, release, lcdCanvas = null, noM
     applyExplode();
     return true;
   }
-  function reassemble() { controls.target.copy(TARGET); resetPairs(); for (const g of layers) if (displaced(g)) sendHome(g); explodeTarget = 0; invalidate(); }
+  function reassemble() { controls.target.copy(TARGET); resetPairs(); for (const g of layers) if (displaced(g)) sendHome(g); smonta(0); }
   let grab = null, lastTap = { t: 0, g: undefined }, idleTimer = 0;
   const plane = new THREE.Plane(), hitP = new THREE.Vector3();
   const pause = () => { controls.autoRotate = false; clearTimeout(idleTimer); idleTimer = setTimeout(() => { controls.autoRotate = true; }, 9000); };
@@ -865,7 +1016,7 @@ export function createPhone3D(container, { press, release, lcdCanvas = null, noM
     if (now - lastTap.t < 320 && lastTap.g === (g || null)) {
       if (g && displaced(g)) sendHome(g);
       else if (layers.some(displaced) || explode > 0.01) { reassemble(); window.auriTrack?.('3d/ricomponi'); }
-      else { resetPairs(); explodeTarget = 1; window.auriTrack?.('3d/smonta'); }
+      else { resetPairs(); smonta(1); window.auriTrack?.('3d/smonta'); }
       lastTap = { t: 0, g: undefined };
     } else lastTap = { t: now, g: g || null };
     invalidate();
@@ -906,7 +1057,7 @@ export function createPhone3D(container, { press, release, lcdCanvas = null, noM
   return {
     show(on) { visible = on; if (on) { resize(); invalidate(); } },
     view,
-    setExplode(v) { resetPairs(); explodeTarget = v; },
+    setExplode(v) { resetPairs(); smonta(v); },
     get explodeTarget() { return explodeTarget; },
     // per i test: posizione sullo schermo del centro di un pezzo, distanza e centro della camera
     where(name) {
@@ -933,8 +1084,15 @@ export function createPhone3D(container, { press, release, lcdCanvas = null, noM
     setVisible(name, on) { const g = layers.find(l => l.userData.name === name); if (g) { g.visible = on; invalidate(); } },
     // copia di un pezzo (stesse geometrie, materiali e texture, LCD vivo compreso) da mettere in un'altra scena
     parte(name) { const g = layers.find(l => l.userData.name === name); if (!g) return null; const c = g.clone(true); c.position.set(0, 0, 0); c.visible = true; return c; },
-    invalidate,
-    get loading() { return pending > 0; },
+    invalidate, tempi, falliti,
+    // per i test: scena ferma da una direzione, senza aspettare il ciclo
+    foto(dir, e = 0, zoom = 1, su = [0, 1, 0], c = [0, 0, 0]) {
+      controls.autoRotate = false; explode = explodeTarget = e; applyExplode();
+      const t = TARGET.clone().add(new THREE.Vector3(...c)); camera.up.set(...su); camera.position.set(...dir).normalize().multiplyScalar(dist / zoom).add(t); camera.lookAt(t);
+      if (lcdTex) lcdTex.needsUpdate = true; sfumaBase();
+      composer.render(); return renderer.domElement.toDataURL('image/jpeg', 0.92);
+    },
+    get loading() { return !telefono.visible; },
     ready,
   };
 }
