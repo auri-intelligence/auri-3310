@@ -1,7 +1,7 @@
 """Compositore: si scrive una suoneria nota per nota, come sul 3310.
 
 Tasti: 1-7 = do re mi fa sol la si, 0 = pausa, 8 = piu' corta, 9 = piu' lunga, * = ottava, # = diesis,
-C = cancella l'ultima nota, Navi = opzioni (Suona, Brani di Natale, Usa come suoneria, Pubblica, Dal mondo, Cancella tutto).
+C = cancella l'ultima nota, Navi = opzioni (Suona, Chiedi brano, Brani di Natale, Usa come suoneria, Pubblica, Dal mondo, Cancella tutto).
 Pubblica e Dal mondo (apps/suonerie.py) usano lo stesso servizio della classifica mondiale.
 A schermo le note si leggono come allora: durata + nota + ottava, es. "8e2" = croma, mi, ottava 2.
 I brani di Natale si scrivono da soli una nota alla volta (poi suonano): sono tutti di pubblico dominio.
@@ -151,12 +151,19 @@ class Compositore(App):
             from apps.suonerie import publish
             publish(self.sys, song(self.toks), self.bpm)
 
+        def chiedi_brano():
+            from apps.chiedi_brano import chiedi
+            self.sys.pop()
+            chiedi(self.sys, lambda note, bpm, titolo: self.open_song(note, bpm))
+
         def everyone():
             from apps.suonerie import Tutte
             self.sys.push(Tutte(self.sys, self.open_song))
 
+        # l'archivio dei ritornelli sta sulla microSD o sul PC: nel simulatore web la voce non c'e'
+        brano = [('Chiedi brano', chiedi_brano)] if hasattr(self.sys.hal, 'ritornelli_dir') else []
         return Menu(self.sys, 'Opzioni', [
-            ('Suona', run(self.play)),
+            ('Suona', run(self.play))] + brano + [
             ('Brani Natale', xmas),
             ('Usa suoneria', run(use)),
             ('Pubblica', run(publish)),

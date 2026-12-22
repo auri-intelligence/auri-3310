@@ -6,6 +6,9 @@ Fasi: **F1** = banco di prova, **F2** = prototipo dentro la cover, **F3** = extr
 
 Foto reali: dove non c'è un'immagine su Wikimedia Commons uso la pagina del produttore, che ha foto ufficiali con copyright del produttore. Si possono guardare, ma non vanno copiate nel repo.
 
+> Per il banco sono stati comprati i pezzi elencati in `firmware/hal/board.py` (scheda **N16R8**, non N8R8: stessi pin).
+> Per montarli: [montaggio-banco.md](../montaggio-banco.md).
+
 ## Conteggio dei GPIO (da leggere prima di comprare la fotocamera)
 
 L'ESP32-S3 ha 45 GPIO. Sul modulo N8R8 i GPIO 26-32 servono alla flash e i 33-37 alla PSRAM ottale; 19 e 20 sono l'USB; 0, 3, 45 e 46 sono pin di strapping ([datasheet ESP32-S3-WROOM-1](https://www.espressif.com/sites/default/files/documentation/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf)). Restano circa **30 GPIO usabili**.

@@ -53,6 +53,7 @@ class Keypad:
         now = set()
         for r, rp in enumerate(self.rows):
             rp(0)
+            time.sleep_us(5)      # fili lunghi del banco: la colonna ha il tempo di assestarsi
             for c, cp in enumerate(self.cols):
                 if not cp():
                     k = board.KEYMAP[r][c]
@@ -140,7 +141,7 @@ class Audio:
 
     def tone(self, freq, ms, vol=3):
         import struct
-        a = min(3, max(1, vol)) * 2600       # ~ -8 dB al volume massimo: il 20 mm da 1 W non gracchia
+        a = min(3, max(1, vol)) * 2600       # ~ -12 dB al volume massimo: il 30 mm da 0,5 W non si rovina
         half = max(1, self.rate // (2 * max(20, freq)))
         period = struct.pack('<h', a) * half + struct.pack('<h', -a) * half
         n = max(1, (self.rate * ms // 1000) // (2 * half))
@@ -237,7 +238,8 @@ class ESP32Hal:
             self.audio = None                 # firmware senza I2S: i bip restano sul cicalino
         self._voice = None                    # risultato della richiesta vocale (None = in corso)
         self.bl =machine.PWM(machine.Pin(board.BACKLIGHT), freq=1000, duty_u16=0)
-        self.vib = machine.Pin(board.VIBRA, machine.Pin.OUT, value=0)
+        self.vib = machine.PWM(machine.Pin(board.VIBRA), freq=getattr(board, 'VIBRA_FREQ', 20000), duty_u16=0)
+        self.vib_kick = 0
         self.vib_until = 0
         self._req = {}             # richieste di rete in corso in un thread: id -> risultato
         self._req_n = 0
@@ -275,9 +277,12 @@ class ESP32Hal:
             self.tone_until = 0
         if self.audio:
             self.audio.tick()
+        if self.vib_kick and time.ticks_diff(time.ticks_ms(), self.vib_kick) > 0:
+            self.vib.duty_u16(int(65535 * getattr(board, 'VIBRA_DUTY', 0.42)))  # dopo il colpo d'avvio: ~1,3 V medi
+            self.vib_kick = 0
         if self.vib_until and time.ticks_diff(time.ticks_ms(), self.vib_until) > 0:
-            self.vib(0)
-            self.vib_until = 0
+            self.vib.duty_u16(0)
+            self.vib_until = self.vib_kick = 0
         ev = self.keys.scan()
         down = not self.pwr()
         if down != self.pwr_down:
@@ -296,8 +301,12 @@ class ESP32Hal:
     def vibrate(self, ms):
         # non bloccante come il bip: events() spegne il motorino quando e' ora (prima sleep_ms fermava
         # tutto il telefono fino a 300 ms, a fine partita il gioco si congelava)
-        self.vib(1)
-        self.vib_until = time.ticks_add(time.ticks_ms(), ms)
+        # motorino da ~1,3 V: a impulsi come nel 3310 vero, mai fisso a 3,3 V
+        duty, kick = getattr(board, 'VIBRA_KICK', (0.75, 40))
+        self.vib.duty_u16(int(65535 * duty))
+        now = time.ticks_ms()
+        self.vib_kick = time.ticks_add(now, min(kick, ms))
+        self.vib_until = time.ticks_add(now, ms)
 
     def beep(self, freq, ms, vol=3):
         # non-blocking: events() switches the tone off when its time is up
@@ -371,6 +380,8 @@ class ESP32Hal:
         self.lcd.cmd(0x24)
         self.bl.duty_u16(0)
         self.spk.duty_u16(0)
+        self.vib.duty_u16(0)         # da qui events() non gira piu': il motorino resterebbe acceso
+        self.vib_until = self.vib_kick = 0
         if self.audio:
             self.audio.close()
         self.wlan.active(False)
@@ -437,7 +448,7 @@ class ESP32Hal:
                 import binascii
                 w = wav_pcm(binascii.a2b_base64(a))
                 if w:
-                    self.audio.play(w[0], w[1])
+                    self.audio.play(w[0], w[1])   # gia' a volume ridotto dal bridge (voice_gain)
             except Exception:
                 pass
         return r
@@ -452,7 +463,7 @@ class ESP32Hal:
             return False
         try:
             import os
-            sd = machine.SDCard(slot=3, sck=machine.Pin(board.SD_SCK), mosi=machine.Pin(board.SD_MOSI),
+            sd = machine.SDCard(slot=2, sck=machine.Pin(board.SD_SCK), mosi=machine.Pin(board.SD_MOSI),
                                 miso=machine.Pin(board.SD_MISO), cs=machine.Pin(board.SD_CS))
             os.mount(sd, '/sd')
             self.sd = True
@@ -460,6 +471,10 @@ class ESP32Hal:
             print('microSD:', e)
             self._sd_fallita = time.ticks_ms()
         return self.sd
+
+    def ritornelli_dir(self):
+        """Archivio dei ritornelli sulla microSD (tools/melodie/archivio.py lo prepara sul PC)."""
+        return board.SD_RITORNELLI if self.sd_mount() else None
 
     def _llm_files(self):
         """(modello, tokenizer) sulla microSD, oppure None. Ricordato: prima si leggeva la SD 3-4 volte a fotogramma."""
@@ -699,10 +714,13 @@ class ESP32Hal:
             return default
 
     def save(self, name, obj):
+        import os
         try:
-            import os
             os.mkdir('/data')
         except OSError:
             pass
-        with open('/data/' + name + '.json', 'w') as f:
+        # prima un file a parte, poi il cambio di nome: se si stacca la USB a meta' restano i dati vecchi
+        p = '/data/' + name + '.json'
+        with open(p + '.tmp', 'w') as f:
             json.dump(obj, f)
+        os.rename(p + '.tmp', p)

@@ -235,16 +235,25 @@ class Cervello:
         return (r.get('text') or '', bool(r.get('done')))
 
     # --- domanda e risposta ----------------------------------------------
-    def chiedi(self, testo):
+    def chiedi(self, testo, compito=None):
+        """compito: (istruzioni, esempi) per un lavoro preciso al posto della chiacchierata (es. capire che
+        brano si chiede). Con un compito non si tiene la storia e la risposta non si legge ad alta voce."""
         testo = (testo or '').strip()
         if not testo:
             return
+        self.compito = compito
+        if compito:
+            self.storia = []
+            if self.motore() != LOCALE:
+                # il bridge ha la sua persona: le istruzioni viaggiano davanti alla domanda
+                testo = compito[0] + ' Richiesta: ' + testo
         self.storia.append(('u', testo))
         self.text = ''
         self.done = False
         self.error = ''
         self.letto = False
-        self.leggi(riempitivo())   # una parola subito, poi arriva la risposta
+        if not compito:
+            self.leggi(riempitivo())   # una parola subito, poi arriva la risposta
         if self.motore() == LOCALE:
             self._manda_locale()
         else:
@@ -252,14 +261,15 @@ class Cervello:
 
     def _manda_locale(self):
         """Manda al cervello del browser la conversazione fin qui."""
-        msgs = [{'role': 'system', 'content': persona()}]
-        for dom, ris in esempio():
+        c = getattr(self, 'compito', None)
+        msgs = [{'role': 'system', 'content': c[0] if c else persona()}]
+        for dom, ris in (c[1] if c else esempio()):
             msgs += [{'role': 'user', 'content': dom}, {'role': 'assistant', 'content': ris}]
         for who, txt in self.storia[-STORIA:]:
             msgs.append({'role': 'user' if who == 'u' else 'assistant', 'content': txt})
         # 'speak' accende la lettura frase per frase nel browser: AurI comincia a parlare
         # appena ha finito la prima frase, non quando ha finito tutta la risposta.
-        voce = bool(self.sys.settings['ai_voice'])
+        voce = bool(self.sys.settings['ai_voice']) and not c
         err = self.hal.ai_ask(msgs, {'max_tokens': MAX_TOKEN, 'speak': voce, 'lang': i18n.lang})
         self.letto = voce          # la legge gia' il browser: l'app non deve rileggerla
         if err:

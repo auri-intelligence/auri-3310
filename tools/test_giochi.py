@@ -444,6 +444,78 @@ def test_eroe():
     assert PHONE not in g.b[:] or True
 
 
+def test_chiedi_brano():
+    """Compositore > Chiedi brano: archivio finto (pubblico dominio), ricerca, 'Intendi?', note nel Compositore."""
+    import shutil
+    import tempfile
+    sys.path.insert(0, os.path.join(ROOT, 'tools', 'melodie'))
+    import archivio as arc_pc
+    from apps.compositore import Compositore
+    from auri.ritornelli import Archivio, parole
+    tmp = tempfile.mkdtemp()
+    src = os.path.join(tmp, 'brani.jsonl')
+    import json
+    with open(src, 'w', encoding='utf-8') as f:
+        for i, (a, t, n) in enumerate([('James Lord Pierpont', 'Jingle Bells', 'e6:8 e6:8 e6:4 e6:8 e6:8 e6:4'),
+                                       ('Ludwig Van Beethoven', 'Per Elisa', 'e7:16 d#7:16 e7:16 d#7:16 e7:16 b6:16'),
+                                       ('Ludwig Van Beethoven', 'Inno alla gioia', 'e6:4 e6:4 f6:4 g6:4'),
+                                       ('Franz Gruber', 'Astro del ciel', 'g6:4. a6:8 g6:4 e6:2.')]):
+            f.write(json.dumps({'id': 'x:%d' % i, 'artista': a, 'titolo': t, 'note': n, 'bpm': 120,
+                                'fonte': 'bimmuda', 'sezione': 'chorus'}) + '\n')
+    out = os.path.join(tmp, 'ritornelli')
+    arc_pc.main(out, src)
+    a = Archivio(out)
+    assert a.presente() and a.quanti() == 4
+    assert parole("Più bèllo, l'amore") == ['piu', 'bello', 'l', 'amore']
+    r, ign = a.cerca('jingle')
+    assert len(r) == 1 and r[0]['titolo'] == 'Jingle Bells' and not ign, r
+    r, ign = a.cerca('beeth')                       # artista scritto a meta': due brani
+    assert {x['titolo'] for x in r} == {'Per Elisa', 'Inno Alla Gioia'} or {x['titolo'] for x in r} == {'Per Elisa', 'Inno alla gioia'}, r
+    r, ign = a.cerca('elisa xqzw')                  # parola sbagliata: si ignora e si dice
+    assert len(r) == 1 and ign == ['xqzw'], (r, ign)
+    hal, s = mk()
+    hal.ritornelli_dir = lambda: out
+    c = Compositore(s)
+    s.push(c)
+    key(hal, s, keys.NAVI)
+    dict(s.top.items)['Chiedi brano']()
+    assert type(s.top).__name__ == 'Testo'
+    s.top.mt.text = 'beethoven'
+    key(hal, s, keys.NAVI)
+    assert type(s.top).__name__ == 'Menu' and s.top.title == 'Intendi?', type(s.top).__name__
+    shot(hal, '10_intendi.png')
+    s.top.sel = [i for i, it in enumerate(s.top.items) if it[0].startswith('Per Elisa')][0]
+    key(hal, s, keys.NAVI)
+    assert s.top is c and c.queue, type(s.top).__name__
+    run(hal, s, 3000)
+    assert not c.queue and len(c.toks) == 6
+    shot(hal, '11_ritornello.png')
+    # richiesta scritta male: l'AI (bridge finto) la riscrive come 'artista - titolo' e si ritrova
+    hal, s = mk({'bridge_url': 'http://casa.invalid', 'token': ''})
+    hal.ritornelli_dir = lambda: out
+    chiesto = []
+
+    def req(method, url, body=None, token=None):
+        chiesto.append(body['text'])
+        return {'reply': 'Beethoven - Per Elisa', 'session': 's1'}
+    hal.request = req
+    c = Compositore(s)
+    s.push(c)
+    key(hal, s, keys.NAVI)
+    dict(s.top.items)['Chiedi brano']()
+    s.top.mt.text = 'quella famosa di bethoven per elise'
+    key(hal, s, keys.NAVI)
+    run(hal, s, 2000)
+    assert chiesto and 'Rispondi SOLO' in chiesto[0] and 'bethoven' in chiesto[0], chiesto
+    assert s.top is c and (c.queue or c.toks), type(s.top).__name__
+    # senza archivio: lo dice, niente crash
+    hal.ritornelli_dir = lambda: os.path.join(tmp, 'manca')
+    key(hal, s, keys.NAVI)
+    dict(s.top.items)['Chiedi brano']()
+    assert type(s.top).__name__ == 'TextView'
+    shutil.rmtree(tmp)
+
+
 if __name__ == '__main__':
     test_menu_and_snake()
     print('menu + snake ok')
@@ -455,6 +527,8 @@ if __name__ == '__main__':
     print('messaggi col T9 ok')
     test_suonerie()
     print('suonerie di tutti (finte) ok')
+    test_chiedi_brano()
+    print('compositore: chiedi brano (archivio finto) ok')
     test_eroe()
     print('3310 eroe in Tetri, Break, Crush + icone ok')
     for mod, cls in GAMES:

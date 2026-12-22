@@ -39,6 +39,7 @@ tm.ticks_us = lambda: CLK[0] * 1000
 tm.ticks_add = lambda a, b: a + b
 tm.ticks_diff = lambda a, b: a - b
 tm.sleep_ms = lambda ms: CLK.__setitem__(0, CLK[0] + int(ms))
+tm.sleep_us = lambda us: None
 tm.sleep = lambda s: CLK.__setitem__(0, CLK[0] + int(s * 1000))
 tm.time = lambda: 1795600000 + CLK[0] // 1000
 tm.localtime = lambda s=None: _t.localtime(s if s is not None else tm.time())[:8]
@@ -202,7 +203,8 @@ tm.sleep_ms = lambda ms: (_sleep(ms), _audio_passa())
 machine = types.ModuleType('machine')
 machine.Pin, machine.SPI, machine.PWM, machine.ADC, machine.I2C, machine.I2S = Pin, SPI, PWM, ADC, I2C, I2S
 machine.deepsleep = lambda *a: (_ for _ in ()).throw(SystemExit('deepsleep'))
-machine.SDCard = lambda **k: (_ for _ in ()).throw(OSError('niente microSD'))
+SD_SLOT = []
+machine.SDCard = lambda **k: (SD_SLOT.append(k['slot']), (_ for _ in ()).throw(OSError('niente microSD')))
 sys.modules['machine'] = machine
 
 
@@ -262,6 +264,8 @@ import builtins  # noqa: E402
 builtins.open = _open_data
 _mkdir = os.mkdir
 os.mkdir = lambda p, *a: _mkdir(DATA + p[5:] if p.startswith('/data') else p, *a)
+_rename = os.rename
+os.rename = lambda a, b: os.replace(*[DATA + p[5:] if p.startswith('/data') else p for p in (a, b)])
 
 # il modulo time di MicroPython deve essere quello finto anche per hal/esp32.py e auri/*
 sys.modules['time'] = tm
@@ -471,7 +475,51 @@ def prova_audio(s, hal):
     req.request = _request
 
 
+def prova_main():
+    """main.py vero, qualche secondo: senza config.json parte lo stesso e il watchdog si accende solo se richiesto."""
+    class Basta(Exception):
+        pass
+    wdt, ntp = [], []
+    machine.WDT = lambda timeout: wdt.append(timeout) or types.SimpleNamespace(feed=lambda: None)
+    nt = types.ModuleType('ntptime')
+    nt.settime = lambda: ntp.append(1)
+    sys.modules['ntptime'] = nt
+    src = _open(os.path.join(FW, 'main.py'), encoding='utf-8').read()
+    connesso, WLAN.isconnected = WLAN.isconnected, lambda self: True
+    dormi = tm.sleep_ms
+    try:
+        for cfg in (None, {'token': '', 'bridge_url': ''}, {'token': '', 'bridge_url': '', 'watchdog': True}):
+            wdt.clear()
+            ntp.clear()
+            fine = CLK[0] + 8000
+
+            def sonno(ms):
+                dormi(ms)
+                if CLK[0] > fine:
+                    raise Basta()
+            tm.sleep_ms = sonno
+
+            def apri(p, *a, **k):
+                if p == 'config.json':
+                    if cfg is None:
+                        raise OSError(2)
+                    import io
+                    return io.StringIO(json.dumps(cfg))
+                return _open_data(p, *a, **k)
+            g = {'__name__': '__main__', 'open': apri}
+            try:
+                exec(compile(src, 'main.py', 'exec'), g)
+            except Basta:
+                pass
+            assert app(g['s']) == 'Home', (cfg, app(g['s']))
+            assert wdt == ([10000] if cfg and cfg.get('watchdog') else []) and ntp == [1], (cfg, wdt, ntp)
+    finally:
+        tm.sleep_ms, WLAN.isconnected = dormi, connesso
+    print('ok  main.py: parte senza config, ora da internet una volta, watchdog solo se richiesto')
+
+
 def main():
+    prova_main()
     cfg = {'bridge_url': 'http://192.168.1.2:8787', 'token': '', 'scores_url': 'https://script.example/exec'}
     hal = ESP32Hal()
     s = System(hal, cfg)
@@ -519,10 +567,16 @@ def main():
                 break
         gira(s, 2000)
         png('03_gioco_%s' % mod)
-        assert STATO['vib'] == 0, 'il motorino deve spegnersi da solo'
+        assert not STATO['pwm'].get(board.VIBRA), 'il motorino deve spegnersi da solo'
         print('ok  gioco %-10s finito in %s (vibrazione spenta, niente blocchi)' % (mod, app(s)))
 
     bridge_lento(s, hal)
+
+    # microSD: per machine.SDCard slot=2 e' lo SPI3; slot=3 e' lo SPI2, gia' del display
+    hal._sd_fallita = None
+    assert not hal.sd_mount() and set(SD_SLOT) == {2}, SD_SLOT
+    print('ok  microSD sul bus SPI3, non su quello del display')
+    hal.vibrate(60000)            # lo spegnimento deve fermare anche il motorino
 
     # spegnimento: deve arrivare al deep sleep senza errori
     s.home()
@@ -534,7 +588,10 @@ def main():
         POWER[0] = False
         gira(s, 3000)
     except SystemExit as e:
-        print('ok  spegnimento fino al %s' % e)
+        assert not STATO['pwm'].get(board.VIBRA), 'motorino acceso durante lo spegnimento'
+        print('ok  spegnimento fino al %s, motorino fermo' % e)
+    else:
+        raise AssertionError('non e arrivato al deep sleep')
     print('\ntutti i test passati. Immagini in', OUT)
 
 

@@ -99,10 +99,11 @@ Lettore SPI collegato così (pin di banco, da confermare in H0; stanno in `firmw
 | MOSI (DI) | GPIO 38 |
 | MISO (DO) | GPIO 40 |
 | CS | GPIO 41 |
-
-I GPIO 33-37 non si usano: sulla ESP32-S3 N8R8 sono della PSRAM ottale. La SD sta sullo SPI3 (`slot=3`), lo SPI2 e' del display.
 | VCC | 3V3 |
 | GND | GND |
+
+I GPIO 33-37 non si usano: sulla ESP32-S3 N16R8 (e N8R8) sono della PSRAM ottale. La SD sta sullo SPI3, che per
+`machine.SDCard` è `slot=2`; `slot=3` è lo SPI2, già del display (verificato nel sorgente di MicroPython 1.29).
 
 Scheda formattata **FAT32** (una da 1-8 GB va benissimo: i file sono piccoli).
 
@@ -128,7 +129,7 @@ aggiungerla al percorso **prima** di importare AurI OS:
 import sys, os, machine
 from hal import board
 try:
-    sd = machine.SDCard(slot=3, sck=machine.Pin(board.SD_SCK), mosi=machine.Pin(board.SD_MOSI),
+    sd = machine.SDCard(slot=2, sck=machine.Pin(board.SD_SCK), mosi=machine.Pin(board.SD_MOSI),
                         miso=machine.Pin(board.SD_MISO), cs=machine.Pin(board.SD_CS))
     os.mount(sd, '/sd')
     sys.path.insert(0, '/sd/auri/os')     # il codice sulla scheda vince su quello in flash

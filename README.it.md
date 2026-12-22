@@ -21,6 +21,8 @@ cd firmware
 python sim.py
 ```
 
+I pezzi per il banco di prova sono ordinati: si montano seguendo [docs/montaggio-banco.md](docs/montaggio-banco.md).
+
 Non esiste ancora nessuna PCB. Se cerchi qualcosa da saldare stasera, è troppo presto. Se vuoi dare una mano, è il momento giusto.
 
 ## Cosa ho scoperto aprendolo

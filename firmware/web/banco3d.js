@@ -95,9 +95,9 @@ const INFO = {
   keypad: ["RIUSO · Tastiera ORIGINALE del 3310 (scheda vecchia + lamina a cupole)", "parte bassa della scheda del 3310 con le piste dei 16 tasti (Navi, C, su, giù, 1-9, *, 0, #); 8 fili da 30 AWG fino a una strip 8 pin", "passiva (pull-up interni dell’ESP32)", "https://it.wikipedia.org/wiki/Tastiera_a_matrice", "Si usa la tastiera del tuo 3310: lamina a cupole e gomma sopra la scheda vecchia, che fa da tastiera. I 16 tasti stanno su una matrice: col multimetro (prova continuita' premendo un tasto) si trovano le 4 righe e le 4 colonne, si salda un filo per linea e si scrive l'ordine in KEYMAP di board.py. Il tasto Power e' a parte (GPIO 0)."],
   mic: ['Microfono I2S INMP441 (breakout, x3)', 'scheda tonda ~14 mm (approssimato), capsula 4,72 x 3,76 x 1 mm', '1,8-3,3 V, 1,4 mA', 'https://invensense.tdk.com/products/digital/inmp441/', 'SCK = GPIO 42 e WS = GPIO 46 (in comune con l’amplificatore), SD = GPIO 48, L/R a massa (canale sinistro). L’ESP32 ascolta solo mentre tieni premuto per parlare.'],
   amp: ['Amplificatore I2S MAX98357A (x4) + mini altoparlante 8 ohm 30 mm', 'breakout ~17,8 x 19,3 mm (approssimato); altoparlante 30 mm 0,5 W', '2,5-5,5 V (qui 3,3 V; a 5 V suona più forte)', 'https://www.analog.com/en/products/max98357a.html', 'BCLK = GPIO 42, LRC = GPIO 46, DIN = GPIO 45. GAIN e SD scollegati (9 dB, canali sommati). Fa i bip (BIP = amp in board.py) e la voce di AurI. Senza clock si spegne da solo.'],
-  vibra: ['RIUSO · Vibrazione: motorino ORIGINALE del 3310 + 2N2222A + 1N5817', 'motorino 10 x 2,7 mm; 2N2222A TO-92 4,6 x 3,6 mm; R 1 kohm; 1N5817 DO-41', '3 V, ~70 mA (troppi per un GPIO: serve il transistor)', 'https://www.onsemi.com/pdf/datasheet/p2n2222a-d.pdf', 'GPIO 6 -> 1 kohm -> base. Emettitore a GND, collettore al meno del motore, diodo Schottky 1N5817 in antiparallelo (fascia grigia verso il +).'],
-  piezo: ['RIUSO · Cicalino ORIGINALE del 3310 + 2N2222A + 1N5817', 'cicalino ~13 mm del 3310 con 2 fili saldati; R 1 kohm; 2N2222A TO-92; 1N5817 DO-41', '3,3 V (troppa corrente per un GPIO: serve il transistor)', 'https://www.onsemi.com/pdf/datasheet/p2n2222a-d.pdf', 'Il cicalino della suoneria del tuo 3310. Di riserva per i bip (BIP = cicalino o entrambi in board.py): la voce di AurI esce dall’altoparlante dell’amplificatore. GPIO 47 -> 1 kohm -> base; e’ una bobina, quindi diodo in antiparallelo come per il motorino.'],
-  bl: ['Retroilluminazione: 2N2222A + R 1 kohm', 'TO-92 4,6 x 3,6 mm; R 1/4 W', 'pochi mA di base, fino a ~80 mA sui LED (quelli della scheda vecchia del 3310 o 2 LED bianchi)', 'https://www.onsemi.com/pdf/datasheet/p2n2222a-d.pdf', 'GPIO 7 (PWM) -> 1 kohm -> base. Emettitore a massa, collettore ai catodi dei LED della scheda vecchia del 3310 (il display non ha LED né pin BL): il transistor li chiude a massa; anodi a 3,3 V con 100 ohm. Se sulla scheda vecchia i LED sono già collegati a massa, il transistor va spostato sul lato alto (si vede subito: luce sempre spenta).'],
+  vibra: ['RIUSO · Vibrazione: motorino ORIGINALE del 3310 + 2N2222A + 1N5817', 'motorino 10 x 2,7 mm; 2N2222A TO-92 4,6 x 3,6 mm; R 330 ohm; 1N5817 DO-41', 'motorino da ~1,3 V, 115-150 mA: si pilota a impulsi (PWM 42%) come nel 3310 vero', 'https://www.onsemi.com/pdf/datasheet/p2n2222a-d.pdf', 'GPIO 6 -> 330 ohm -> base (con 1 kohm il transistor non regge i 150 mA di avvio). Il motorino e\u2019 da 1,3 V: il firmware lo pilota a impulsi (media ~1,3 V), mai fisso a 3,3 V. Emettitore a GND, collettore al meno del motore, diodo Schottky 1N5817 in antiparallelo (fascia grigia verso il +).'],
+  piezo: ['RIUSO · Cicalino ORIGINALE del 3310 + 2N2222A + 1N5817', 'cicalino ~13 mm del 3310 con 2 fili saldati; R 330 ohm; 2N2222A TO-92; 1N5817 DO-41', '3,3 V (troppa corrente per un GPIO: serve il transistor)', 'https://www.onsemi.com/pdf/datasheet/p2n2222a-d.pdf', 'Il cicalino della suoneria del tuo 3310. Di riserva per i bip (BIP = cicalino o entrambi in board.py): la voce di AurI esce dall’altoparlante dell’amplificatore. GPIO 47 -> 330 ohm -> base; e’ una bobina, quindi diodo in antiparallelo come per il motorino.'],
+  bl: ['Retroilluminazione: 2N2222A + R 1 kohm', 'TO-92 4,6 x 3,6 mm; R 1/4 W', 'pochi mA di base, fino a ~80 mA sui LED (quelli della scheda vecchia del 3310 o 2 LED bianchi)', 'https://www.onsemi.com/pdf/datasheet/p2n2222a-d.pdf', 'GPIO 7 (PWM) -> 1 kohm -> base. Emettitore a massa, collettore ai catodi dei LED della scheda vecchia del 3310 (il display non ha LED né pin BL): il transistor li chiude a massa; anodi a 3,3 V con 100 ohm (prima guarda se la scheda vecchia ha già la sua resistenza, R406: in quel caso niente 100 ohm). Se sulla scheda vecchia i LED sono già collegati a massa, il transistor va spostato sul lato alto (si vede subito: luce sempre spenta).'],
   extra: ['Pezzi delle fasi dopo (sul tavolo, non collegati)', 'TP4056 USB-C con protezione ~26 x 17 mm; OV2640 + adattatore FPC 24 pin; TCA8418', '-', 'https://www.ti.com/lit/ds/symlink/tca8418.pdf', 'TP4056: serve quando arriva la batteria (fase 2). TCA8418: sposta la tastiera sull’I2C e libera 8 GPIO, così entra la fotocamera OV2640 (firmware con driver camera e pin CAM_PINS ancora da fare).'],
   power: ['Tasto Power (6x6 mm)', '6 x 6 x 5 mm', '-', 'https://en.wikipedia.org/wiki/Push-button', 'In parallelo al BOOT del DevKit su GPIO 0: chiude a GND, sveglia dal deep sleep.'],
   alim: ["Ingresso alimentazione: USB-C oppure caricatore originale 3310", "breakout USB-C ~18 x 12 mm; presa jack DC ~14 x 9 mm; step-down/buck-boost ~22 x 17 mm (valori tipici)", "USB-C: 5 V sul pin 5V del DevKit (il suo regolatore fa i 3,3 V). Caricatore originale: dopo diodo, fusibile e regolatore, mai diretto", "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html", "Niente batteria sul banco. USB-C: basta anche il cavo infilato nel DevKit (zero fili). Caricatore originale 3310: e un alimentatore non stabilizzato, a vuoto da molto piu dei 3,7 V scritti sopra: misuralo col multimetro, poi diodo Schottky + fusibile 500 mA + modulo buck-boost regolato a 5 V verso il pin 5V. Sotto carico (Wi-Fi) puo non bastare: per il banco e meglio la USB-C."],
@@ -304,9 +304,9 @@ function resistor(g, a, b, bands) {
   body.position.copy(mid); body.quaternion.setFromUnitVectors(V(0, 1, 0), dir); g.add(body);
   bands.forEach((c, i) => { const r = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.6, 16), mat(c)); r.position.copy(mid).addScaledVector(dir, -2.2 + i * 1.3 + (i === 3 ? 0.6 : 0)); r.quaternion.copy(body.quaternion); g.add(r); });
 }
-{ // vibrazione: R 1k (36b-40b), NPN E39 B40 C41 fila d, diodo 41c-44c, motore -41a +44a
+{ // vibrazione: R 330 (36b-40b), NPN E39 B40 C41 fila d, diodo 41c-44c, motore -41a +44a
   const g = grp('vibra');
-  resistor(g, hole(1, 36, 'b'), hole(1, 40, 'b'), [0x7a4a1a, 0x111111, 0xcc2222, 0xc9a33a]);
+  resistor(g, hole(1, 36, 'b'), hole(1, 40, 'b'), [0xe07a1a, 0xe07a1a, 0x7a4a1a, 0xc9a33a]); // 330 ohm: arancio arancio marrone oro
   for (const c of [39, 40, 41]) leg(hole(1, c, 'd'), onTop(hole(1, c, 'd'), 4), g);
   const q = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.3, 4.6, 20, 1, false, -Math.PI / 2, Math.PI), mat(0x1a1a1a));
   q.position.copy(onTop(hole(1, 40, 'd'), 6.3)); g.add(q);
@@ -332,9 +332,9 @@ function schottky(g, b, ca, ck, r) {      // 1N5817: corpo nero, fascia grigia d
   const d = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.35, 5.2, 14), mat(0x161616)); d.position.copy(A.clone().add(B).multiplyScalar(0.5)); d.rotation.z = Math.PI / 2; g.add(d);
   const k = cyl(1.4, 0.8, 0xbbbbbb, 0, 0, 0, g); k.position.copy(d.position).add(V(Math.sign(ck - ca) * 1.9, 0, 0)); k.rotation.z = Math.PI / 2;
 }
-{ // cicalino ORIGINALE 3310: R 1k 44h-48h, 2N2222A E47 B48 C49 fila g, 1N5817 49i-52i, cicalino tra 49 (-) e 52 (+) fila f
+{ // cicalino ORIGINALE 3310: R 330 44h-48h, 2N2222A E47 B48 C49 fila g, 1N5817 49i-52i, cicalino tra 49 (-) e 52 (+) fila f
   const g = grp('piezo');
-  resistor(g, hole(2, 44, 'h'), hole(2, 48, 'h'), [0x7a4a1a, 0x111111, 0xcc2222, 0xc9a33a]);
+  resistor(g, hole(2, 44, 'h'), hole(2, 48, 'h'), [0xe07a1a, 0xe07a1a, 0x7a4a1a, 0xc9a33a]); // 330 ohm: arancio arancio marrone oro
   npn(g, 2, 47, 'g');
   schottky(g, 2, 49, 52, 'i');
   // cicalino ORIGINALE del 3310 (disco piatto ~13 mm) appoggiato accanto, con 2 fili saldati infilati in 49f e 52f
@@ -417,13 +417,13 @@ wire(rail(1, -1, 15), lcdPin('GND'), COL.k, 9, { esp: 'GND', comp: 'lcd', to: 'D
 [15, 16, 17, 18].forEach((gp, i) => wire(espHole('GPIO' + gp), keyPin(i), COL.br, H(), { esp: lab('GPIO' + gp), comp: 'keypad', to: 'Tastiera R' + (i + 1), note: 'KEY_ROWS[' + i + ']' }));
 [4, 5, 13, 14].forEach((gp, i) => wire(espHole('GPIO' + gp), keyPin(4 + i), COL.gr, H(), { esp: lab('GPIO' + gp), comp: 'keypad', to: 'Tastiera C' + (i + 1), note: 'KEY_COLS[' + i + ']' }));
 // vibrazione
-wire(espHole('GPIO6'), hole(1, 36, 'e'), COL.c, H(), { esp: lab('GPIO6'), comp: 'vibra', to: 'R 1 kohm -> base NPN', note: 'VIBRA' });
+wire(espHole('GPIO6'), hole(1, 36, 'e'), COL.c, H(), { esp: lab('GPIO6'), comp: 'vibra', to: 'R 330 ohm -> base NPN', note: 'VIBRA (PWM 42%)' });
 wire(hole(1, 39, 'a'), rail(1, -1, 39), COL.k, 2, { esp: '-', comp: 'vibra', to: 'emettitore NPN', note: 'a massa' });
 wire(hole(1, 44, 'b'), rail(1, 1, 45), COL.r, 2, { esp: '-', comp: 'vibra', to: 'motore + / catodo diodo', note: '3,3 V' });
 wire(hole(1, 41, 'a'), V(60, TABLE + 2.7, 68), 0x3060ff, 4, { esp: '-', comp: 'vibra', to: 'motorino −', note: 'filo del motore, al collettore' });
 wire(hole(1, 44, 'a'), V(64, TABLE + 2.7, 68), COL.r, 5, { esp: '-', comp: 'vibra', to: 'motorino +', note: 'filo del motore' });
 // piezo, tasto power
-wire(espHole('GPIO47'), hole(2, 44, 'f'), COL.g, H(), { esp: lab('GPIO47'), comp: 'piezo', to: 'R 1 kohm -> base 2N2222A (cicalino)', note: 'SPEAKER (bip di riserva)' });
+wire(espHole('GPIO47'), hole(2, 44, 'f'), COL.g, H(), { esp: lab('GPIO47'), comp: 'piezo', to: 'R 330 ohm -> base 2N2222A (cicalino)', note: 'SPEAKER (bip di riserva)' });
 wire(hole(2, 47, 'j'), rail(2, -1, 47), COL.k, 2, { esp: '-', comp: 'piezo', to: 'emettitore 2N2222A (cicalino)', note: 'a massa' });
 wire(hole(2, 52, 'j'), rail(2, 1, 52), COL.r, 2, { esp: '-', comp: 'piezo', to: 'cicalino + / catodo 1N5817', note: '3,3 V' });
 wire(espHole('GPIO0'), hole(2, 30, 'c'), COL.o, H(), { esp: lab('GPIO0'), comp: 'power', to: 'Tasto Power', note: 'POWER_KEY, attivo basso (come BOOT)' });

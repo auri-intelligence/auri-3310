@@ -46,6 +46,7 @@ def main():
                     prima += os.path.getsize(src)
                     dopo += os.path.getsize(dst)
     shutil.copy(os.path.join(FW, 'main.py'), os.path.join(OUT, 'main.py'))
+    shutil.copy(os.path.join(FW, 'collaudo.py'), os.path.join(OUT, 'collaudo.py'))
     shutil.copy(os.path.join(FW, 'config.example.json'), os.path.join(OUT, 'config.example.json'))
     print('%d moduli compilati: %d KB di .py -> %d KB di .mpy in build/mpy/' % (fatti, prima // 1024, dopo // 1024))
     for e in errori:

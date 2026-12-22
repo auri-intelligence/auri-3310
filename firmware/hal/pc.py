@@ -130,6 +130,11 @@ class PCHal:
         with urllib.request.urlopen(req, timeout=60) as r:
             return json.loads(r.read().decode())
 
+    def ritornelli_dir(self):
+        """Archivio dei ritornelli sul PC (lo crea tools/melodie/archivio.py): variabile AURI_RITORNELLI
+        oppure .simdata/ritornelli. Non e' mai nel repository: sono melodie coperte da diritti."""
+        return os.environ.get('AURI_RITORNELLI') or os.path.join(DATA_DIR, 'ritornelli')
+
     def load(self, name, default):
         try:
             with open(os.path.join(DATA_DIR, name + '.json')) as f:

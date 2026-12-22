@@ -575,7 +575,25 @@ def speak(text):
     buf = io.BytesIO()
     with wave.open(buf, 'wb') as w:
         v.synthesize_wav(text, w)
-    return base64.b64encode(buf.getvalue()).decode()
+    return base64.b64encode(quieter(buf.getvalue(), float(cfg.get('voice_gain', 0.5)))).decode()
+
+
+def quieter(wav, g):
+    """Voce a volume ridotto (0,5 = -6 dB): sul telefono l'altoparlante e' da 0,5 W e l'ESP32 non deve fare conti."""
+    if g >= 1:
+        return wav
+    import array
+    with wave.open(io.BytesIO(wav)) as r:
+        p, frames = r.getparams(), r.readframes(r.getnframes())
+    if p.sampwidth != 2:
+        return wav
+    s = array.array('h', frames)
+    s = array.array('h', (int(x * g) for x in s))
+    out = io.BytesIO()
+    with wave.open(out, 'wb') as w:
+        w.setparams(p)
+        w.writeframes(s.tobytes())
+    return out.getvalue()
 
 
 def voice(req):

@@ -135,9 +135,19 @@ def test_motore():
     assert b.assist_engine() == 'local'
     b.cfg = {'assist_engine': 'gemini'}
     assert b.assist_engine() == 'gemini'
-    b.cfg = {'assist_engine': 'auto', 'llm_model': 'models/llm/x.gguf', 'llm_autostart': True}
     b.llm_up = lambda timeout=2: False
-    assert b.assist_engine() == 'local', 'con un modello configurato deve preferire il cervello locale'
+    # il modello conta solo se i file ci sono davvero (server e pesi): qui due file finti
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        exe, peso = os.path.join(d, 'server'), os.path.join(d, 'x.gguf')
+        for p in (exe, peso):
+            open(p, 'w').close()
+        b.cfg = {'assist_engine': 'auto', 'llm_bin': exe, 'llm_model': peso, 'llm_autostart': True}
+        os.environ['GEMINI_API_KEY'] = 'prova'
+        assert b.assist_engine() == 'local', 'con un modello presente deve preferire il cervello locale'
+        os.remove(peso)
+        assert b.assist_engine() == 'gemini', 'file del modello mancante: si passa a Gemini'
+        os.environ.pop('GEMINI_API_KEY')
     b.cfg = {'assist_engine': 'auto'}
     os.environ.pop('GEMINI_API_KEY', None)
     assert b.assist_engine() == 'local', 'senza niente resta locale e lo dice sul telefono'
