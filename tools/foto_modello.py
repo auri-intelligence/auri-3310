@@ -27,7 +27,7 @@ def main():
         c('Page.navigate', url=rh.BASE + 'index.html?v=%d' % time.time()); aspetta(c, "document.readyState==='complete' && !!document.getElementById('lcd')", 30); time.sleep(1.5)
         c.js("""(() => { const d = document.createElement('div'); d.id = 'prova3d'; d.style.cssText = 'position:fixed;left:0;top:0;width:1200px;height:1250px;z-index:9999;background:#20242c'; document.body.appendChild(d);
           import('./phone3d.js?t=' + Date.now()).then(async m => { const p = m.createPhone3D(d, { press() {}, release() {}, lcdCanvas: document.getElementById('lcd'), noMap: true, auri: %s }); p.show(true); await p.ready; window.T3 = p; }).catch(e => { window.T3err = String(e.stack || e); }); return 0; })()""" % ('true' if '--auri' in sys.argv else 'false'))
-        aspetta(c, 'window.T3err || (window.T3 && !T3.loading)', 40)
+        aspetta(c, 'window.T3err || (window.T3 && T3.tempi.interni)', 40)
         if c.js('window.T3err || ""'): raise SystemExit(c.js('T3err'))
         time.sleep(.5); ims = []
         for n in q:

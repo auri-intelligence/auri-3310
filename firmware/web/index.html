@@ -215,6 +215,7 @@ if (!window.AURI_LOCAL) {
 }
 </script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="speculationrules">{"prerender":[{"urls":["banco3d.html"],"eagerness":"moderate"}]}</script>
 </head>
 <body class="off">
 <script>
@@ -740,17 +741,28 @@ async function autoKeys() {
 let p3;
 document.getElementById('fab3d').addEventListener('click', () => document.getElementById('btn3d').click());
 document.getElementById('btn3d').addEventListener('click', () => window.auriTrack(document.body.classList.contains('d3') ? '3d/apri' : '3d/chiudi'));
+// Il modello 3D si prepara da solo appena la pagina e' tranquilla: al primo tocco su 3D e' gia' pronto.
+let p3Load = null;
+const prepara3d = () => p3Load ||= import('./phone3d.js').then(({ createPhone3D }) => {
+  p3 = createPhone3D(document.getElementById('view3d'), { press: k => window.auriPress(k), release: k => window.auriRelease(k) });
+  window.auri3d = p3;
+  // il doppio tocco smonta e ricompone: il cursore del pannello lo segue
+  setInterval(() => { const e = document.getElementById('explode'); if (document.activeElement !== e) e.value = p3.explodeTarget; }, 300);
+  document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => p3.view(b.dataset.view)));
+  document.getElementById('explode').addEventListener('input', e => p3.setExplode(parseFloat(e.target.value)));
+  p3.show(document.body.classList.contains('d3'));
+}).catch(e => { p3Load = null; throw e; });
+// non dentro il banco (che ha il suo) e non con il risparmio dati acceso
+if (window.top === window && !navigator.connection?.saveData) {
+  const via = () => (window.requestIdleCallback || (f => setTimeout(f, 200)))(() => prepara3d().catch(() => {}).then(() => {
+    // poi i file del banco: restano in cache e la pagina si apre subito
+    for (const f of ['banco3d.html', 'banco3d.js']) { const l = document.createElement('link'); l.rel = 'prefetch'; l.href = f; document.head.appendChild(l); }
+  }), { timeout: 2500 });
+  document.readyState === 'complete' ? setTimeout(via, 300) : addEventListener('load', () => setTimeout(via, 300));
+}
 document.getElementById('btn3d').addEventListener('click', async () => {
   const on = document.body.classList.toggle('d3');
-  if (on && !p3) {
-    const { createPhone3D } = await import('./phone3d.js?v=' + Date.now());
-    p3 = createPhone3D(document.getElementById('view3d'), { press: k => window.auriPress(k), release: k => window.auriRelease(k) });
-    window.auri3d = p3;
-    // il doppio tocco smonta e ricompone: il cursore del pannello lo segue
-    setInterval(() => { const e = document.getElementById('explode'); if (document.activeElement !== e) e.value = p3.explodeTarget; }, 300);
-    document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => p3.view(b.dataset.view)));
-    document.getElementById('explode').addEventListener('input', e => p3.setExplode(parseFloat(e.target.value)));
-  }
+  if (on && !p3) prepara3d().catch(() => {});
   p3?.show(on);
   document.getElementById('btn3d').textContent = on ? '2D' : '3D';
   document.getElementById('fab3d').textContent = on ? '2D' : '3D';

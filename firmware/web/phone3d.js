@@ -1,9 +1,5 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 // Coordinate in mm: origine al centro della cover 2D, x a destra, y in alto, z verso il fronte (retro a z=0, fronte a z=18).
 const KEYS = [
@@ -75,7 +71,7 @@ function studio() {
 
 // opzioni per il banco ESP32 (banco3d.html): lcdCanvas = display da mostrare, noMap = senza mappa,
 // auri = scheda NUOVA di AurI al posto del lato componenti originale, onPick(nome, info) al tocco di un pezzo.
-export function createPhone3D(container, { press, release, lcdCanvas = null, noMap = false, auri = false, onPick = null, conBase = true }) {
+export function createPhone3D(container, { press, release, lcdCanvas = null, noMap = false, auri = false, onPick = null }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(2, devicePixelRatio));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -105,6 +101,7 @@ export function createPhone3D(container, { press, release, lcdCanvas = null, noM
   controls.autoRotate = true;
   controls.autoRotateSpeed = 0.7;
 
+  // niente post-produzione: si disegna diretto sul canvas (antialias della scheda), cosi' il modello parte prima ed e' piu' fluido
   // luci da studio: i riflessi li fanno i pannelli dell'ambiente, la chiave da' forma e ombra
   const key = new THREE.DirectionalLight(0xfff3e4, 1.5);
   key.position.set(110, 210, 230);
@@ -117,29 +114,32 @@ export function createPhone3D(container, { press, release, lcdCanvas = null, noM
   scene.add(key);
   const rim = new THREE.DirectionalLight(0xc9dcff, 0.9); rim.position.set(-200, 120, -220); scene.add(rim);
 
-  // post-produzione (skill threejs-postprocessing): RenderPass, SSAO nelle fessure, OutputPass; bordi lisci con 4 campioni per pixel
-  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(256, 256, { type: THREE.HalfFloatType, samples: 4 }));
-  composer.addPass(new RenderPass(scene, camera));
-  const ssao = new SSAOPass(scene, camera, 256, 256, 16);
-  ssao.kernelRadius = 6;
-  ssao.minDistance = 0.0004;
-  ssao.maxDistance = 0.012;
-  composer.addPass(ssao);
-  composer.addPass(new OutputPass());
-
   let explode = 0, explodeTarget = 0, needs = true, visible = false, lastLcd = 0, ultimo = 0, anim = null, dist = 400;
   const invalidate = () => { needs = true; };
   let pending = 0;
   // Immagini scaricate una volta sola e ritentate: se ne manca una il pezzo resterebbe invisibile (la trasparenza dei fori e' nella texture)
   const riprova = async (fai, n = 5) => { for (let i = 0; ; i++) { try { return await fai(i); } catch (e) { if (i >= n) throw e; await new Promise(r => setTimeout(r, 300 * 2 ** i)); } } };
-  const imgs = new Map(), falliti = [];
+  const imgs = new Map(), falliti = [], interni = [];
+  const BITMAP = typeof createImageBitmap === 'function';
   const immagine = name => {
-    if (!imgs.has(name)) imgs.set(name, riprova(i => new Promise((si, no) => { const im = new Image(); im.onload = () => si(im); im.onerror = () => no(new Error(name)); im.src = 'tex/' + name + (i ? '?r=' + i : ''); })));
+    if (!imgs.has(name)) imgs.set(name, riprova(async i => {
+      const url = 'tex/' + name + (i ? '?r=' + i : '');
+      if (BITMAP) { const r = await fetch(url); if (!r.ok) throw new Error(name); return createImageBitmap(await r.blob()); }
+      return new Promise((si, no) => { const im = new Image(); im.onload = () => si(im); im.onerror = () => no(new Error(name)); im.src = url; });
+    }));
     return imgs.get(name);
   };
+  // le ImageBitmap non si possono capovolgere al caricamento: si capovolge la mappatura (e il verde delle normal map, vedi NY)
+  const NY = BITMAP ? -1 : 1;
+  const dentroIlTelefono = n => /^(v2_(chassis|pcb|ui_frame)|battery)/.test(n);
+  const metti = (name, t) => immagine(name).then(im => {
+    if (BITMAP) { t.flipY = false; t.repeat.y *= -1; t.offset.y = 1 - t.offset.y; }
+    t.image = im; t.needsUpdate = true;
+  }, () => { falliti.push(name); });
   const carica = (name, t) => {
+    if (dentroIlTelefono(name)) { interni.push([name, t]); return t; }
     pending++;
-    immagine(name).then(im => { t.image = im; t.needsUpdate = true; }, () => { falliti.push(name); }).then(() => { pending--; mostra(); invalidate(); });
+    metti(name, t).then(() => { pending--; mostra(); });
     return t;
   };
   const tex = (name, W, H, flip = false, srgb = true) => {
@@ -152,7 +152,7 @@ export function createPhone3D(container, { press, release, lcdCanvas = null, noM
   const mat = o => new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0, envMapIntensity: 0.6, ...o });
   // plastica satinata del 3310: micro-rilievo fine nel velo lucido, come lo stampo vero
   const grana = r => { const t = carica('v2_grana.webp', new THREE.Texture()); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / r, 1 / r); t.anisotropy = 8; return t; };
-  const plastica = o => new THREE.MeshPhysicalMaterial({ roughness: 0.43, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.3, clearcoatNormalMap: grana(7), clearcoatNormalScale: new THREE.Vector2(0.55, 0.55), envMapIntensity: 0.62, ...o });
+  const plastica = o => new THREE.MeshPhysicalMaterial({ roughness: 0.43, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.3, clearcoatNormalMap: grana(7), clearcoatNormalScale: new THREE.Vector2(0.55, 0.55), normalScale: new THREE.Vector2(1, NY), envMapIntensity: 0.62, ...o });
   const blue = plastica({ color: 0x2a3347 });
 
   // il telefono compare tutto insieme, quando geometrie e texture ci sono: mai mezzo nudo su reti lente
@@ -162,16 +162,23 @@ export function createPhone3D(container, { press, release, lcdCanvas = null, noM
   let costruito = false;
   const tempi = { t0: performance.now() };
   let compila = false;
-  const mostra = () => {
+  const respiro = () => new Promise(r => setTimeout(r, 0));
+  const mostra = async () => {
     if (compila || !costruito || pending > 0) return;
     compila = true; tempi.texture = Math.round(performance.now() - tempi.t0);
-    // prima si compilano i materiali (nello stesso buffer in cui verranno disegnati), poi si mostra
-    const appare = () => { tempi.materiali = Math.round(performance.now() - tempi.t0); telefono.visible = true; renderer.shadowMap.needsUpdate = true; avviso.style.opacity = 0; invalidate(); };
-    renderer.setRenderTarget(composer.renderTarget1);
-    const c = renderer.compileAsync(telefono, camera, scene); renderer.setRenderTarget(null);
-    c.then(appare, appare);
+    // materiali compilati in parallelo e texture caricate una alla volta, lasciando respirare la pagina
+    try { await renderer.compileAsync(telefono, camera, scene); } catch (e) { /* si compilano al primo disegno */ }
+    tempi.materiali = Math.round(performance.now() - tempi.t0);
+    const viste = new Set(); telefono.traverse(o => { for (const m of [].concat(o.material || [])) for (const k of ['map', 'normalMap', 'roughnessMap', 'clearcoatNormalMap']) if (m[k] && m[k].image) viste.add(m[k]); });
+    for (const t of viste) { renderer.initTexture(t); await respiro(); }
+    telefono.visible = true; renderer.shadowMap.needsUpdate = true;
+    if (!visible) { renderer.setSize(16, 16, false); renderer.render(scene, camera); renderer.shadowMap.needsUpdate = true; }   // prova generale: il primo tocco su 3D trova tutto pronto
+    avviso.remove(); invalidate(); tempi.pronto = Math.round(performance.now() - tempi.t0);
+    for (const [n] of interni) immagine(n).catch(() => {});   // scaricati tutti insieme
+    for (const [n, t] of interni) { await metti(n, t); if (t.image) renderer.initTexture(t); invalidate(); await respiro(); }
+    tempi.interni = Math.round(performance.now() - tempi.t0);
   };
-  // qualita' che si adatta: se i fotogrammi sono lenti si scende di risoluzione, per ultima si toglie l'occlusione
+  // qualita' che si adatta: se i fotogrammi sono lenti si scende di risoluzione, mai sotto 1 pixel per punto
   let lenti = 0, contati = 0, livello = 0;
   const adatta = dt => {
     if (dt > 250 || !telefono.visible) return;
@@ -181,7 +188,7 @@ export function createPhone3D(container, { press, release, lcdCanvas = null, noM
     if (m < 30 || livello > 3) return;
     livello++;
     const pr = renderer.getPixelRatio();
-    if (pr > 1) { renderer.setPixelRatio(Math.max(1, pr - 0.5)); composer.setPixelRatio(renderer.getPixelRatio()); resize(); } else ssao.enabled = false;
+    if (pr > 1) { renderer.setPixelRatio(Math.max(1, pr - 0.5)); resize(); }
   };
 
   const layers = [];
@@ -643,27 +650,6 @@ export function createPhone3D(container, { press, release, lcdCanvas = null, noM
     const tongue = new THREE.Mesh(new THREE.BoxGeometry(6.6, 3, 0.7), black); tongue.position.set(0, yb + 0.9, -uh / 2 - 0.05); usb.add(tongue);
   }
 
-  // Base: piatto girevole da still-life, feltro scuro e ghiera d'alluminio, con l'ombra di contatto sotto il telefono.
-  const base = new THREE.Group(); let ombra;
-  if (conBase) {
-    const Y = -CH / 2 + 0.3, felt = document.createElement('canvas'); felt.width = felt.height = 1024;
-    { const x = felt.getContext('2d'); x.fillStyle = '#3b4048'; x.fillRect(0, 0, 1024, 1024); const im = x.getImageData(0, 0, 1024, 1024), a = im.data; for (let i = 0; i < a.length; i += 4) { const n = (Math.random() - 0.5) * 26; a[i] += n; a[i + 1] += n; a[i + 2] += n; } x.putImageData(im, 0, 0);
-      x.globalAlpha = 0.1; for (let i = 0; i < 9000; i++) { const X = Math.random() * 1024, Z = Math.random() * 1024, t = Math.random() * 7; x.strokeStyle = i % 2 ? '#8b929c' : '#0c0e12'; x.beginPath(); x.moveTo(X, Z); x.quadraticCurveTo(X + 6 * Math.cos(t), Z + 6 * Math.sin(t), X + 11 * Math.cos(t + 0.8), Z + 11 * Math.sin(t + 0.8)); x.stroke(); } }
-    const ft = new THREE.CanvasTexture(felt); ft.colorSpace = THREE.SRGBColorSpace; ft.anisotropy = 8;
-    const piano = new THREE.Mesh(new THREE.CircleGeometry(84, 128).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: ft, bumpMap: ft, bumpScale: 0.6, roughness: 0.96, envMapIntensity: 0.55, transparent: true })); piano.position.y = Y; piano.receiveShadow = true; base.add(piano);
-    const pr = [[84, -0.3], [84.2, 0.5], [84.8, 0.8], [87.2, 0.8], [88, 0.3], [88.2, -0.4], [88.2, -5], [87.6, -5.8], [70, -6]].map(([a, b]) => new THREE.Vector2(a, b));
-    const ghiera = new THREE.Mesh(new THREE.LatheGeometry(pr.reverse(), 160), new THREE.MeshStandardMaterial({ color: 0x9da2a8, metalness: 1, roughness: 0.3, envMapIntensity: 0.9, transparent: true, side: THREE.DoubleSide })); ghiera.position.y = Y; ghiera.castShadow = ghiera.receiveShadow = true; base.add(ghiera);
-    const oc = document.createElement('canvas'); oc.width = 256; oc.height = 256; { const x = oc.getContext('2d'); x.filter = 'blur(16px)'; x.fillStyle = '#000'; x.beginPath(); x.roundRect(52, 60, 152, 136, 40); x.fill(); x.filter = 'blur(5px)'; x.globalAlpha = 0.75; x.beginPath(); x.roundRect(70, 82, 116, 92, 30); x.fill(); }
-    ombra = new THREE.Mesh(new THREE.PlaneGeometry(72, 38).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(oc), transparent: true, depthWrite: false })); ombra.position.set(0, Y + 0.05, 7); base.add(ombra);
-    scene.add(base);
-  }
-  // guardando da sotto la base svanisce, cosi' non copre il telefono
-  function sfumaBase() {
-    if (!conBase) return;
-    const d = camera.position.clone().sub(controls.target).normalize().y, a = Math.min(1, Math.max(0, (d + 0.16) / 0.12));
-    base.visible = a > 0.01; for (const m of base.children) m.material.opacity = m === ombra ? !telefono.visible ? 0 : a * (1 - 0.75 * Math.min(1, explode * 4)) : a;
-  }
-
   // Smontaggio nell'ordine vero. Ogni pezzo ha il suo tempo [inizio, fine] dentro lo 0-1 del cursore:
   // il coperchio scorre verso il basso e si apre, esce la batteria; poi cover, tastierino, viti che si svitano, display, scheda, chassis.
   const TEMPI = { 'Coperchio': [0, 0.34], 'Batteria': [0.18, 0.5], 'Cover frontale': [0.3, 0.66], 'Tastierino': [0.42, 0.76], 'Viti Torx': [0.52, 0.86], 'Display': [0.64, 0.93], 'Scheda (PCB)': [0.74, 1], 'Chassis': [0.5, 0.9] };
@@ -691,8 +677,6 @@ export function createPhone3D(container, { press, release, lcdCanvas = null, noM
     if (!r.width || !s.width) return;
     const w = s.width, h = s.height;
     renderer.setSize(w, h);
-    composer.setPixelRatio(renderer.getPixelRatio());
-    composer.setSize(w, h);
     camera.aspect = w / h;
     // distanza perche' CH mm sul piano z=FACE valgano r.height px
     dist = (h * CH / r.height) / 2 / Math.tan(FOV * Math.PI / 360) + FACE - TARGET.z;
@@ -739,7 +723,7 @@ export function createPhone3D(container, { press, release, lcdCanvas = null, noM
     if (lcdTex && now - lastLcd > 66) { lastLcd = now; lcdTex.needsUpdate = true; needs = true; }
     if (needs && ultimo) adatta(now - ultimo);
     ultimo = now;
-    if (needs) { needs = false; sfumaBase(); composer.render(); drawMap(); }
+    if (needs) { needs = false; if (telefono.visible) { renderer.render(scene, camera); drawMap(); } }
   }
   requestAnimationFrame(loop);
 
@@ -1089,8 +1073,8 @@ export function createPhone3D(container, { press, release, lcdCanvas = null, noM
     foto(dir, e = 0, zoom = 1, su = [0, 1, 0], c = [0, 0, 0]) {
       controls.autoRotate = false; explode = explodeTarget = e; applyExplode();
       const t = TARGET.clone().add(new THREE.Vector3(...c)); camera.up.set(...su); camera.position.set(...dir).normalize().multiplyScalar(dist / zoom).add(t); camera.lookAt(t);
-      if (lcdTex) lcdTex.needsUpdate = true; sfumaBase();
-      composer.render(); return renderer.domElement.toDataURL('image/jpeg', 0.92);
+      if (lcdTex) lcdTex.needsUpdate = true;
+      renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.92);
     },
     get loading() { return !telefono.visible; },
     ready,
