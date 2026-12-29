@@ -1,7 +1,7 @@
 from auri import keys
 from auri.gfx import Canvas, W, wrap
 from auri.settings import Settings
-from auri.sound import Player, NOTIFY, WARN, KEY_TONE
+from auri.sound import Player, NOTIFY, WARN, KEY_TONE, KEY_MS, key_tone
 
 VERSION = '0.2.0'
 
@@ -168,6 +168,17 @@ class System:
         if not chg and pct <= 0 and not self.off and type(self.top).__name__ != 'Spegnimento':
             self.power_off()
 
+    def _suono_tasto(self, k):
+        vol = self.settings['volume']
+        # nei giochi i numeri sono comandi: solo il tic, se no coprono i suoni della partita
+        n = None if getattr(self.top, 'solo_tic', False) else key_tone(k)
+        if not n:
+            self.hal.beep(KEY_TONE[0], KEY_TONE[1], vol)
+        elif hasattr(self.hal, 'beep2'):
+            self.hal.beep2(n[0], n[1], KEY_MS, vol)
+        else:
+            self.hal.beep(n[1], KEY_MS, vol)      # una nota sola per volta (simulatore, cicalino)
+
     # --- main loop ---
     def step(self):
         now = self.hal.ticks_ms()
@@ -177,7 +188,7 @@ class System:
                 if not self.off:
                     self.light()
                     if self.settings['keytones'] and self.settings['volume'] and k != keys.POWER:
-                        self.hal.beep(KEY_TONE[0], KEY_TONE[1], self.settings["volume"])
+                        self._suono_tasto(k)
                     self.top.on_key(k)
                 self.dirty = True
             elif kind == 'up':

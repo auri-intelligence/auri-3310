@@ -12,6 +12,7 @@ PHONE_BIG = ('..#####..', '.#######.', '##.....##', '##.....##', '##.....##', '#
 
 
 class Game(App):
+    solo_tic = True
     key = 'gioco'
     ENERGY = 2
     ROLL = True       # with an empty battery the 3310 still survives 1 impact out of 4

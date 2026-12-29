@@ -351,7 +351,8 @@ def _spawn(exe, model):
            '-c', str(cfg.get('llm_ctx', 4096)), '--alias', 'auri', '--jinja']
     print('avvio llama-server:', ' '.join(cmd), flush=True)
     log = open(os.path.join(os.path.dirname(model), 'llama-server.log'), 'ab')
-    llm_proc = subprocess.Popen(cmd, cwd=os.path.dirname(exe), stdout=log, stderr=subprocess.STDOUT)
+    llm_proc = subprocess.Popen(cmd, cwd=os.path.dirname(exe), stdout=log, stderr=subprocess.STDOUT,
+                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
 
 
 def llm_ready():
@@ -552,18 +553,55 @@ def chat(req):
 _stt = None
 
 
+def senza_deriva(pcm16, rate):
+    """Toglie sotto gli 80 Hz: il microfono INMP441 appena acceso ha una deriva enorme che copre la voce."""
+    try:
+        import numpy as np
+    except ImportError:
+        return pcm16
+    x = np.frombuffer(pcm16[:len(pcm16) // 2 * 2], dtype=np.int16).astype(np.float32)
+    if len(x) < 2:
+        return pcm16
+    n = len(x)
+    # in coda la copia rovesciata: inizio e fine combaciano e non nasce un colpo ai bordi
+    s = np.fft.rfft(np.concatenate((x, x[::-1])))
+    s[np.fft.rfftfreq(2 * n, 1 / rate) < 80] = 0
+    return np.clip(np.fft.irfft(s, 2 * n)[:n], -32768, 32767).astype(np.int16).tobytes()
+
+
+def _finestra_corta(audio):
+    """Whisper riempie sempre fino a 30 s di silenzio e li elabora tutti: per una domanda breve bastano la
+    voce + 2 s (minimo 10). Misurato: 2-3 volte piu' veloce sul processore, stesse parole capite."""
+    try:
+        import faster_whisper.transcribe as ft
+        n = min(3000, max(1000, len(audio) // 160 + 200))      # 100 quadri al secondo
+        vera = getattr(ft, '_pad_vera', None) or ft.pad_or_trim
+        ft._pad_vera = vera
+        ft.pad_or_trim = lambda x, length=3000, *, axis=-1: vera(x, min(length, n), axis=axis)
+    except (ImportError, AttributeError):
+        pass                                    # versione diversa: si resta sui 30 s
+
+
 def transcribe(pcm16, rate, lang='it'):
     global _stt
     from faster_whisper import WhisperModel
     import numpy as np
     if _stt is None:
-        _stt = WhisperModel(cfg.get('stt_model', 'small'), compute_type='int8')
+        _stt = WhisperModel(cfg.get('stt_model', 'small'), device=cfg.get('stt_device', 'cpu'), compute_type='int8',
+                            cpu_threads=max(1, (os.cpu_count() or 4) // 2))    # i core veri: di piu' rallenta
     audio = np.frombuffer(pcm16, dtype=np.int16).astype(np.float32) / 32768
     if rate != 16000:
         idx = np.arange(0, len(audio), rate / 16000).astype(int)
         audio = audio[idx[idx < len(audio)]]
-    segs, _ = _stt.transcribe(audio, language=lang)
+    # beam 1 non fa risparmiare tempo (misurato): resta 5, piu' preciso
+    _finestra_corta(audio)
+    segs, _ = _stt.transcribe(audio, language=lang, beam_size=int(cfg.get('stt_beam', 5)), without_timestamps=True,
+                               # tetto alle parole e un solo nuovo tentativo: se si mette a ripetere non blocca
+                               temperature=[0.0, 0.4], max_new_tokens=min(400, 40 + len(audio) // 2000))
     return ' '.join(s.text.strip() for s in segs).strip()
+
+
+_tts = {}
 
 
 def speak(text):
@@ -571,7 +609,7 @@ def speak(text):
     if not voice or not text:
         return None
     from piper import PiperVoice
-    v = PiperVoice.load(os.path.join(HERE, voice))
+    v = _tts.get(voice) or _tts.setdefault(voice, PiperVoice.load(os.path.join(HERE, voice)))   # una volta sola
     buf = io.BytesIO()
     with wave.open(buf, 'wb') as w:
         v.synthesize_wav(text, w)
@@ -597,12 +635,12 @@ def quieter(wav, g):
 
 
 def voice(req):
-    pcm = base64.b64decode(req['audio'])
     rate = int(req.get('rate', 16000))
+    pcm = senza_deriva(base64.b64decode(req['audio']), rate)
     secs = len(pcm) / 2 / rate
     peak = max(abs(int.from_bytes(pcm[i:i + 2], 'little', signed=True)) for i in range(0, len(pcm) - 1, 64)) if pcm else 0
     print('voce: %.1f s, picco %d' % (secs, peak), flush=True)
-    if secs < 0.3 or peak < 200:
+    if secs < 0.3 or peak < 60:
         return {'reply': msg(req, 'not_heard'), 'error': 'Audio vuoto o muto (%.1f s)' % secs, 'session': req.get('session')}
     try:
         text = transcribe(pcm, int(req.get('rate', 16000)), lang_of(req))
@@ -613,6 +651,8 @@ def voice(req):
     req = dict(req, text=text)
     out = chat(req)
     out['transcript'] = text
+    if req.get('solo_testo'):                # la voce la chiede dopo il telefono: il testo appare subito
+        return out
     try:
         out['audio'] = speak(out.get('reply', ''))
     except ImportError:

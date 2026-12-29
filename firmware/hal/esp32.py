@@ -65,6 +65,33 @@ class Keypad:
         return ev
 
 
+try:
+    @micropython.viper
+    def _alti(a: ptr16, o: ptr16, n: int) -> int:
+        """Slot da 32 bit -> campioni da 16 (la meta' alta); restituisce max - min. In viper: in Python
+        occupava un quinto del chip mentre si parla."""
+        lo = 32767
+        hi = -32768
+        i = 0
+        while i < n:
+            v = a[2 * i + 1]
+            o[i] = v
+            if v > 32767:
+                v -= 65536
+            if v < lo:
+                lo = v
+            if v > hi:
+                hi = v
+            i += 1
+        return hi - lo
+except NameError:                                # test sul PC: niente viper
+    def _alti(a, o, n):
+        import array
+        h = array.array('h', bytes(a))[1::2]
+        o[:] = h.tobytes()
+        return max(h) - min(h)
+
+
 class Audio:
     """MAX98357A (uscita) e INMP441 (microfono) sullo stesso bus I2S: BCLK e WS in comune.
     Suona o ascolta, mai insieme: l'I2S si riconfigura a ogni cambio. Tutto non bloccante (irq):
@@ -82,6 +109,8 @@ class Audio:
         self.rec = None                     # bytearray PCM 16 bit mono, durante la registrazione
         self.level = 0
         self.rx_buf = None
+        self.toni = {}
+        self.onda = None
 
     def _open(self, mode, rate):
         if self.mode == mode and self.rate == rate:
@@ -147,6 +176,27 @@ class Audio:
         n = max(1, (self.rate * ms // 1000) // (2 * half))
         self.play(period * n)
 
+    def tone2(self, f1, f2, ms, vol=3):
+        """Due note insieme (toni dei tasti). Calcolate una volta per tasto e volume, poi ricordate."""
+        k = (f1, f2, ms, min(3, max(1, vol)))
+        pcm = self.toni.get(k)
+        if pcm is None:
+            import array
+            from math import sin, pi
+            sr, vol = board.AUDIO_RATE, k[3] * 1300                # somma = stesso picco di tone()
+            n = sr * ms // 1000
+            if not self.onda:                                      # un giro di seno: niente virgola mobile per campione
+                self.onda = array.array('h', (int(4096 * sin(2 * pi * i / 256)) for i in range(256)))
+            o, w1, w2 = self.onda, (f1 << 16) // sr, (f2 << 16) // sr
+            b = array.array('h', bytes(2 * n))
+            for i in range(n):
+                b[i] = (o[(w1 * i >> 8) & 255] + o[(w2 * i >> 8) & 255]) * vol >> 12
+            for i in range(48):                                    # 3 ms di salita e discesa: senza, si sente uno schiocco
+                b[i] = b[i] * i // 48
+                b[n - 1 - i] = b[n - 1 - i] * i // 48
+            pcm = self.toni[k] = bytes(b)
+        self.play(pcm)
+
     def busy(self):
         return self.out is not None
 
@@ -160,13 +210,12 @@ class Audio:
     def _rx_done(self, _):
         if self.rec is None or not self.dev:
             return
-        import array
-        s = array.array('i', self.rx_buf)
-        # 24 bit utili in alto nello slot da 32: >> 14 porta la voce normale a ~ +-8000 senza saturare
-        o = array.array('h', (max(-32768, min(32767, v >> 14)) for v in s))
+        # i 16 bit alti dello slot da 32, senza guadagno: appena acceso l'INMP441 ha una deriva lenta grande
+        # quanto tutta la scala (misurato 27/12: ~2 s) e con >> 14 la voce finiva tagliata. La deriva la toglie il bridge
+        o = bytearray(len(self.rx_buf) // 2)
+        pk = _alti(self.rx_buf, o, len(o) // 2) // 2     # ampiezza senza la deriva
         self.rec.extend(o)
-        pk = max(max(o), -min(o)) if len(o) else 0
-        self.level = min(100, pk * 100 // 12000)   # tacche "ti ascolto" dell'assistente: si vede se sente
+        self.level = min(100, pk * 100 // 3000)    # tacche "ti ascolto" dell'assistente: si vede se sente
         if len(self.rec) >= self.MAX_REC_S * board.AUDIO_RATE * 2:
             return                            # pieno: smette di leggere, rec_stop raccoglie
         self.dev.readinto(self.rx_buf)
@@ -323,6 +372,16 @@ class ESP32Hal:
             self.spk.freq(freq)
             self.spk.duty_u16(vol * 6000)
             self.tone_until = time.ticks_add(time.ticks_ms(), ms)
+
+    def beep2(self, f1, f2, ms, vol=3):
+        if not vol:
+            return
+        if self.audio and getattr(board, 'BIP', 'cicalino') in ('amp', 'entrambi'):
+            try:
+                return self.audio.tone2(f1, f2, ms, vol)
+            except Exception:
+                self.audio = None
+        self.beep(f2, ms, vol)                # il cicalino suona una nota sola
 
     def wifi_level(self):
         if not self.wlan.isconnected():

@@ -267,6 +267,27 @@ def snake_load(g, now, cy=24, label=None):
         g.text_center(label, cy + 10)
 
 
+def snake_bar(g, now, ms, y=31):
+    """Barra d'attesa sotto un testo: lo snake corre verso la mela e ricomincia, a destra i secondi.
+    Non e' una percentuale: quanto manca non si sa, dice solo "sto lavorando"."""
+    sec = str(ms // 1000) + 's'
+    fine = W - len(sec) * 6 - 4                # ultimo punto del percorso, prima dei secondi
+    passi = fine // 3
+    testa = (now // 70) % (passi + 8)          # 8 passi in piu': la coda esce prima di ricominciare
+    for i in range(8):
+        p = testa - i
+        if 0 <= p < passi:
+            su = (0, 1, 2, 1)[p % 4]           # striscia a onda
+            g.fill_rect(p * 3, y + 1 + su, 3, 3 if i == 0 else 2)
+    if testa < passi - 1:                      # la mela, finche' non la mangia
+        g.pixel(fine - 1, y + 1)
+        g.hline(fine - 2, y + 2, 3)
+        g.pixel(fine - 1, y + 3)
+    for x in range(0, fine + 1, 2):
+        g.pixel(x, y + 7)
+    g.text(sec, W - len(sec) * 6 + 1, y)
+
+
 def onoff(v):
     """'si'/'no' tradotto: usato da tutti i menu di impostazioni."""
     return t('on') if v else t('off')

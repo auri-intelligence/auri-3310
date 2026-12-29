@@ -30,8 +30,17 @@ SHUTDOWN = 'g6:16 e6:16 c6:16 g5:16 c5:4'
 NOTIFY = 'b6:32 -:32 b6:32 -:32 b6:32 -:16 b6:16 -:32 b6:16 -:16 b6:32 -:32 b6:32 -:32 b6:32'
 # batteria scarica: due note scendenti brevi
 WARN = 'e6:16 -:32 c6:8'
-# tasti: un "tic" corto e acuto, come la tastiera del 3310
+# tasti di menu e giochi: un "tic" corto e acuto
 KEY_TONE = (1760, 14)
+# numeri, * e #: la nota doppia dei telefoni a toni (standard DTMF: riga + colonna), una diversa per tasto.
+# Ricostruita, non campionata: non abbiamo trovato una misura dei toni del 3310 vero
+KEY_MS = 90
+
+
+def key_tone(k):
+    """(nota bassa, nota alta) del tasto, None se non e' un numero, * o #."""
+    i = '123456789*0#'.find(k) if len(k) == 1 else -1
+    return ((697, 770, 852, 941)[i // 3], (1209, 1336, 1477)[i % 3]) if i >= 0 else None
 
 
 def parse(song, bpm):

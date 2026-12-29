@@ -11,6 +11,7 @@ DIRS = {'2': (0, -1), '8': (0, 1), '4': (-1, 0), '6': (1, 0), keys.UP: (0, -1), 
 
 
 class Snake(App):
+    solo_tic = True
     def __init__(self, sys):
         super().__init__(sys)
         self.best = sys.hal.load('snake', {'best': 0})['best']

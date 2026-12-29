@@ -417,6 +417,30 @@ def test_attesa_lunga():
     print('ok  attesa lunga: snake, frasi che girano, voce ogni tanto, errore GPU in italiano')
 
 
+def test_barra_seconda_domanda():
+    """Dalla seconda domanda a voce resta il testo di prima e sotto gira la barra snake."""
+    hal, s = mk(cfg={'bridge_url': 'http://127.0.0.1:8310', 'token': ''}, locale=False)
+    s.assistant()
+    s.step()
+    app = s.top
+    app._send('accendi la luce')
+    avanza(hal, s, 200)
+    assert app.state == 'show' and app.lines
+    for piccolo in (False, True):
+        s.settings.set(testo_piccolo=piccolo)
+        app.lines, app.pos = app._wrap('"Quanti giorni ha una settimana?" Una settimana ha 7 giorni.'), 0
+        app.brain.text, app.brain.done, app.brain.poll = '', False, lambda: False
+        app.t_think, app.detti, app.state = hal.now, 0, 'think'
+        visti = set()
+        for _ in range(12):
+            avanza(hal, s, 100)
+            visti.add(bytes(s.g.buf))
+        assert len(visti) >= 10, 'la barra e\' ferma: %d' % len(visti)
+        avanza(hal, s, 11000)
+        shot(hal, s, '16_barra_piccolo' if piccolo else '16_barra')
+    print('ok  seconda domanda: testo di prima e barra snake che si muove')
+
+
 if __name__ == '__main__':
     test_pulizia()
     test_niente_cervello()
@@ -429,4 +453,5 @@ if __name__ == '__main__':
     test_microfono_negato()
     test_impostazioni()
     test_attesa_lunga()
+    test_barra_seconda_domanda()
     print('\ntutti i test passati. Immagini in', OUT)

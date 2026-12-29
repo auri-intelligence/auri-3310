@@ -411,7 +411,16 @@ class Assistente(App):
                 g.text(line, 0, 22 + i * 9)
             return
         if self.state == 'think':
-            if self.lines:
+            if self.lines and not self.brain.text and not self.brain.done:
+                # dalla seconda domanda a voce resta il testo di prima: senza qualcosa che si muove sembra bloccato
+                from auri.ui import snake_bar
+                now = self.sys.hal.ticks_ms()
+                n = 3 if self._piccolo() else 2
+                scrivi = g.text_small if self._piccolo() else g.text
+                for i, line in enumerate(self.lines[self.pos:self.pos + n]):
+                    scrivi(line, 0, 11 + i * self._lh())
+                snake_bar(g, now, now - self.t_think)
+            elif self.lines:
                 self._body(g, self.lines, self.pos)
                 if self.blink:
                     g.fill_rect(W - 4, 11 + min(self._nr() - 1, len(self.lines) - 1 - self.pos) * self._lh() + self._lh() - 3, 3, 2)
